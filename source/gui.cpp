@@ -1000,8 +1000,11 @@ void GUI::DestroyMinimap() {
 	}
 }
 
-void GUI::UpdateMinimap(bool immediate) {
+void GUI::UpdateMinimap(bool immediate, bool map_changed) {
 	if (IsMinimapVisible()) {
+		if (map_changed) {
+			minimap->ClearCache();
+		}
 		if (immediate) {
 			minimap->Refresh();
 		} else {

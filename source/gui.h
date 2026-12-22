@@ -216,7 +216,8 @@ public:
 	void CreateMinimap();
 	void HideMinimap();
 	void DestroyMinimap();
-	void UpdateMinimap(bool immediate = false);
+	// map_changed: tiles may have changed (false when only the view moved)
+	void UpdateMinimap(bool immediate = false, bool map_changed = true);
 	bool IsMinimapVisible() const;
 
 	int GetCurrentFloor();

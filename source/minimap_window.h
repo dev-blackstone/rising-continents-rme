@@ -18,6 +18,10 @@
 #ifndef RME_MINIMAP_WINDOW_H_
 #define RME_MINIMAP_WINDOW_H_
 
+#include <unordered_map>
+
+class Editor;
+
 class MinimapWindow : public wxPanel {
 public:
 	MinimapWindow(wxWindow* parent);
@@ -30,10 +34,20 @@ public:
 	void OnClose(wxCloseEvent&);
 
 	void DelayedUpdate();
+	// The map changed: drop the cached minimap pictures
+	void ClearCache();
 	void OnDelayedUpdate(wxTimerEvent& event);
 	void OnKey(wxKeyEvent& event);
 
 protected:
+	// The minimap is kept as pictures of BlockSize x BlockSize tiles (one pixel per tile),
+	// so scrolling only shows a different part instead of reading every tile again.
+	static constexpr int BlockSize = 64;
+	const wxBitmap& GetBlock(Editor& editor, int floor, int block_x, int block_y);
+
+	std::unordered_map<uint64_t, wxBitmap> blocks;
+	const Editor* cached_editor = nullptr;
+
 	wxPen* pens[256];
 	wxTimer update_timer;
 	int last_start_x;

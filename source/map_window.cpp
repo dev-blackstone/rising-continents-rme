@@ -165,13 +165,13 @@ void MapWindow::Scroll(int x, int y, bool center) {
 
 	hScroll->SetThumbPosition(x);
 	vScroll->SetThumbPosition(y);
-	g_gui.UpdateMinimap();
+	g_gui.UpdateMinimap(false, false); // only the view moved
 }
 
 void MapWindow::ScrollRelative(int x, int y) {
 	hScroll->SetThumbPosition(hScroll->GetThumbPosition() + x);
 	vScroll->SetThumbPosition(vScroll->GetThumbPosition() + y);
-	g_gui.UpdateMinimap();
+	g_gui.UpdateMinimap(false, false); // only the view moved
 }
 
 void MapWindow::OnGem(wxCommandEvent& WXUNUSED(event)) {

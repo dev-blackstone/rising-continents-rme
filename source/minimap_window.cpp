@@ -63,6 +63,39 @@ void MinimapWindow::DelayedUpdate() {
 	update_timer.Start(g_settings.getInteger(Config::MINIMAP_UPDATE_DELAY), true);
 }
 
+void MinimapWindow::ClearCache() {
+	blocks.clear();
+}
+
+const wxBitmap& MinimapWindow::GetBlock(Editor& editor, int floor, int block_x, int block_y) {
+	const uint64_t key = (static_cast<uint64_t>(floor) << 48) | (static_cast<uint64_t>(block_x) << 24) | static_cast<uint64_t>(block_y);
+	auto it = blocks.find(key);
+	if (it != blocks.end()) {
+		return it->second;
+	}
+
+	wxImage image(BlockSize, BlockSize, true); // black
+	unsigned char* data = image.GetData();
+	const int base_x = block_x * BlockSize;
+	const int base_y = block_y * BlockSize;
+	for (int y = 0; y < BlockSize; ++y) {
+		for (int x = 0; x < BlockSize; ++x) {
+			const Tile* tile = editor.map.getTile(base_x + x, base_y + y, floor);
+			if (!tile) {
+				continue;
+			}
+			const uint8_t color = tile->getMiniMapColor();
+			if (color) {
+				unsigned char* pixel = data + (y * BlockSize + x) * 3;
+				pixel[0] = minimap_color[color].red;
+				pixel[1] = minimap_color[color].green;
+				pixel[2] = minimap_color[color].blue;
+			}
+		}
+	}
+	return blocks.emplace(key, wxBitmap(image)).first->second;
+}
+
 void MinimapWindow::OnDelayedUpdate(wxTimerEvent& event) {
 	Refresh();
 }
@@ -120,21 +153,15 @@ void MinimapWindow::OnPaint(wxPaintEvent& event) {
 	int floor = g_gui.GetCurrentFloor();
 
 	// printf("Draw from %d:%d to %d:%d\n", start_x, start_y, end_x, end_y);
-	uint8_t last = 0;
+	if (cached_editor != &editor) {
+		ClearCache();
+		cached_editor = &editor;
+	}
+
 	if (g_gui.IsRenderingEnabled()) {
-		for (int y = start_y, window_y = 0; y <= end_y; ++y, ++window_y) {
-			for (int x = start_x, window_x = 0; x <= end_x; ++x, ++window_x) {
-				Tile* tile = editor.map.getTile(x, y, floor);
-				if (tile) {
-					uint8_t color = tile->getMiniMapColor();
-					if (color) {
-						if (last != color) {
-							pdc.SetPen(*pens[color]);
-							last = color;
-						}
-						pdc.DrawPoint(window_x, window_y);
-					}
-				}
+		for (int block_y = start_y / BlockSize; block_y <= end_y / BlockSize; ++block_y) {
+			for (int block_x = start_x / BlockSize; block_x <= end_x / BlockSize; ++block_x) {
+				pdc.DrawBitmap(GetBlock(editor, floor, block_x, block_y), block_x * BlockSize - start_x, block_y * BlockSize - start_y, false);
 			}
 		}
 
