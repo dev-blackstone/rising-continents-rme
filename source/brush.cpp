@@ -208,6 +208,22 @@ Brush::~Brush() {
 	////
 }
 
+std::vector<int> Brush::matchChances(const std::vector<uint16_t>& loadedIds, const std::vector<std::pair<uint16_t, int>>& nodeItems) {
+	std::vector<int> chances(loadedIds.size(), -1);
+	size_t next = 0;
+	for (size_t i = 0; i < loadedIds.size(); ++i) {
+		size_t at = next;
+		while (at < nodeItems.size() && nodeItems[at].first != loadedIds[i]) {
+			++at;
+		}
+		if (at < nodeItems.size()) {
+			chances[i] = nodeItems[at].second;
+			next = at + 1;
+		}
+	}
+	return chances;
+}
+
 // TerrainBrush
 TerrainBrush::TerrainBrush() :
 	look_id(0), hate_friends(false) {

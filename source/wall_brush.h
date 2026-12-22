@@ -38,6 +38,7 @@ public:
 	}
 
 	virtual bool load(pugi::xml_node node, wxArrayString& warnings);
+	void reloadChances(pugi::xml_node node) override;
 
 	virtual bool canDraw(BaseMap* map, const Position& position) const {
 		return true;

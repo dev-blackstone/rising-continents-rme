@@ -36,6 +36,15 @@ CarpetBrush::~CarpetBrush() {
 	////
 }
 
+// The alignment of a <carpet align="..."> node, or BORDER_NONE.
+static uint32_t carpetAlignmentFromName(const std::string& name) {
+	const uint32_t alignment = AutoBorder::edgeNameToID(name);
+	if (alignment == BORDER_NONE && name == "center") {
+		return CARPET_CENTER;
+	}
+	return alignment;
+}
+
 bool CarpetBrush::load(pugi::xml_node node, wxArrayString& warnings) {
 	pugi::xml_attribute attribute;
 	if ((attribute = node.attribute("lookid"))) {
@@ -53,15 +62,10 @@ bool CarpetBrush::load(pugi::xml_node node, wxArrayString& warnings) {
 
 		uint32_t alignment;
 		if ((attribute = childNode.attribute("align"))) {
-			const std::string& alignString = attribute.as_string();
-			alignment = AutoBorder::edgeNameToID(alignString);
+			alignment = carpetAlignmentFromName(attribute.as_string());
 			if (alignment == BORDER_NONE) {
-				if (alignString == "center") {
-					alignment = CARPET_CENTER;
-				} else {
-					warnings.push_back("Invalid alignment of carpet node\n");
-					continue;
-				}
+				warnings.push_back("Invalid alignment of carpet node\n");
+				continue;
 			}
 		} else {
 			warnings.push_back("Could not read alignment tag of carpet node\n");
@@ -141,6 +145,41 @@ bool CarpetBrush::load(pugi::xml_node node, wxArrayString& warnings) {
 		}
 	}
 	return true;
+}
+
+void CarpetBrush::reloadChances(pugi::xml_node node) {
+	std::vector<std::pair<uint16_t, int>> nodeItems[14];
+	for (pugi::xml_node childNode = node.first_child(); childNode; childNode = childNode.next_sibling()) {
+		if (as_lower_str(childNode.name()) != "carpet") {
+			continue;
+		}
+		const uint32_t alignment = carpetAlignmentFromName(childNode.attribute("align").as_string());
+		if (alignment == BORDER_NONE || alignment >= 14) {
+			continue;
+		}
+		for (pugi::xml_node subChildNode = childNode.first_child(); subChildNode; subChildNode = subChildNode.next_sibling()) {
+			// load() skips items without a chance.
+			if (as_lower_str(subChildNode.name()) == "item" && subChildNode.attribute("chance")) {
+				nodeItems[alignment].emplace_back(subChildNode.attribute("id").as_ushort(), subChildNode.attribute("chance").as_int());
+			}
+		}
+	}
+
+	for (uint32_t alignment = 0; alignment < 14; ++alignment) {
+		CarpetNode& carpetNode = carpet_items[alignment];
+		std::vector<uint16_t> ids;
+		for (const CarpetType& carpetType : carpetNode.items) {
+			ids.push_back(carpetType.id);
+		}
+		const std::vector<int> chances = matchChances(ids, nodeItems[alignment]);
+		carpetNode.total_chance = 0;
+		for (size_t i = 0; i < carpetNode.items.size(); ++i) {
+			if (chances[i] >= 0) {
+				carpetNode.items[i].chance = chances[i];
+			}
+			carpetNode.total_chance += carpetNode.items[i].chance;
+		}
+	}
 }
 
 bool CarpetBrush::canDraw(BaseMap* map, const Position& position) const {

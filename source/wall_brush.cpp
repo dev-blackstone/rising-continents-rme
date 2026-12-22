@@ -35,6 +35,66 @@ WallBrush::~WallBrush() {
 	////
 }
 
+// The alignment of a <wall type="..."> node, or WALL_ALIGNMENT_UNKNOWN.
+static const uint32_t WALL_ALIGNMENT_UNKNOWN = 0xFFFFFFFF;
+static uint32_t wallAlignmentFromName(const std::string& name) {
+	if (name == "vertical") {
+		return WALL_VERTICAL;
+	}
+	if (name == "horizontal") {
+		return WALL_HORIZONTAL;
+	}
+	if (name == "corner") {
+		return WALL_NORTHWEST_DIAGONAL;
+	}
+	if (name == "pole") {
+		return WALL_POLE;
+	}
+	if (name == "south end") {
+		return WALL_SOUTH_END;
+	}
+	if (name == "east end") {
+		return WALL_EAST_END;
+	}
+	if (name == "north end") {
+		return WALL_NORTH_END;
+	}
+	if (name == "west end") {
+		return WALL_WEST_END;
+	}
+	if (name == "south T") {
+		return WALL_SOUTH_T;
+	}
+	if (name == "east T") {
+		return WALL_EAST_T;
+	}
+	if (name == "west T") {
+		return WALL_WEST_T;
+	}
+	if (name == "north T") {
+		return WALL_NORTH_T;
+	}
+	if (name == "northwest diagonal") {
+		return WALL_NORTHWEST_DIAGONAL;
+	}
+	if (name == "northeast diagonal") {
+		return WALL_NORTHEAST_DIAGONAL;
+	}
+	if (name == "southwest diagonal") {
+		return WALL_SOUTHWEST_DIAGONAL;
+	}
+	if (name == "southeast diagonal") {
+		return WALL_SOUTHEAST_DIAGONAL;
+	}
+	if (name == "intersection") {
+		return WALL_INTERSECTION;
+	}
+	if (name == "untouchable") {
+		return WALL_UNTOUCHABLE;
+	}
+	return WALL_ALIGNMENT_UNKNOWN;
+}
+
 bool WallBrush::load(pugi::xml_node node, wxArrayString& warnings) {
 	pugi::xml_attribute attribute;
 	if ((attribute = node.attribute("lookid"))) {
@@ -54,44 +114,8 @@ bool WallBrush::load(pugi::xml_node node, wxArrayString& warnings) {
 				continue;
 			}
 
-			uint32_t alignment;
-			if (typeString == "vertical") {
-				alignment = WALL_VERTICAL;
-			} else if (typeString == "horizontal") {
-				alignment = WALL_HORIZONTAL;
-			} else if (typeString == "corner") {
-				alignment = WALL_NORTHWEST_DIAGONAL;
-			} else if (typeString == "pole") {
-				alignment = WALL_POLE;
-			} else if (typeString == "south end") {
-				alignment = WALL_SOUTH_END;
-			} else if (typeString == "east end") {
-				alignment = WALL_EAST_END;
-			} else if (typeString == "north end") {
-				alignment = WALL_NORTH_END;
-			} else if (typeString == "west end") {
-				alignment = WALL_WEST_END;
-			} else if (typeString == "south T") {
-				alignment = WALL_SOUTH_T;
-			} else if (typeString == "east T") {
-				alignment = WALL_EAST_T;
-			} else if (typeString == "west T") {
-				alignment = WALL_WEST_T;
-			} else if (typeString == "north T") {
-				alignment = WALL_NORTH_T;
-			} else if (typeString == "northwest diagonal") {
-				alignment = WALL_NORTHWEST_DIAGONAL;
-			} else if (typeString == "northeast diagonal") {
-				alignment = WALL_NORTHEAST_DIAGONAL;
-			} else if (typeString == "southwest diagonal") {
-				alignment = WALL_SOUTHWEST_DIAGONAL;
-			} else if (typeString == "southeast diagonal") {
-				alignment = WALL_SOUTHEAST_DIAGONAL;
-			} else if (typeString == "intersection") {
-				alignment = WALL_INTERSECTION;
-			} else if (typeString == "untouchable") {
-				alignment = WALL_UNTOUCHABLE;
-			} else {
+			const uint32_t alignment = wallAlignmentFromName(typeString);
+			if (alignment == WALL_ALIGNMENT_UNKNOWN) {
 				warnings.push_back("Unknown wall alignment '" + wxstr(typeString) + "'\n");
 				continue;
 			}
@@ -268,6 +292,44 @@ bool WallBrush::load(pugi::xml_node node, wxArrayString& warnings) {
 		}
 	}
 	return true;
+}
+
+void WallBrush::reloadChances(pugi::xml_node node) {
+	// Several <wall> nodes may share an alignment ("corner" is the northwest diagonal).
+	std::vector<std::pair<uint16_t, int>> nodeItems[17];
+	for (pugi::xml_node childNode = node.first_child(); childNode; childNode = childNode.next_sibling()) {
+		if (as_lower_str(childNode.name()) != "wall") {
+			continue;
+		}
+		const uint32_t alignment = wallAlignmentFromName(childNode.attribute("type").as_string());
+		if (alignment >= 17) {
+			continue;
+		}
+		for (pugi::xml_node subChildNode = childNode.first_child(); subChildNode; subChildNode = subChildNode.next_sibling()) {
+			if (as_lower_str(subChildNode.name()) == "item") {
+				nodeItems[alignment].emplace_back(subChildNode.attribute("id").as_ushort(), subChildNode.attribute("chance").as_int());
+			}
+		}
+	}
+
+	// The items keep running totals, as load() builds them.
+	for (uint32_t alignment = 0; alignment < 17; ++alignment) {
+		WallNode& wallNode = wall_items[alignment];
+		std::vector<uint16_t> ids;
+		std::vector<int> oldChances;
+		int previous = 0;
+		for (const WallType& wallType : wallNode.items) {
+			ids.push_back(wallType.id);
+			oldChances.push_back(wallType.chance - previous);
+			previous = wallType.chance;
+		}
+		const std::vector<int> chances = matchChances(ids, nodeItems[alignment]);
+		wallNode.total_chance = 0;
+		for (size_t i = 0; i < wallNode.items.size(); ++i) {
+			wallNode.total_chance += chances[i] >= 0 ? chances[i] : oldChances[i];
+			wallNode.items[i].chance = wallNode.total_chance;
+		}
+	}
 }
 
 void WallBrush::undraw(BaseMap* map, Tile* tile) {

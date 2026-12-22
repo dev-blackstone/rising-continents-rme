@@ -31,6 +31,9 @@ public:
 	MaterialsExtensionList getExtensionsByVersion(uint16_t version_id);
 
 	TilesetContainer tilesets;
+	// The files that define each brush (a <brush> node with children), by brush name,
+	// once per defining node: the brush chance editor writes there.
+	std::map<std::string, std::vector<wxString>> brushSources;
 
 	bool loadMaterials(const FileName& identifier, wxString& error, wxArrayString& warnings);
 	bool loadExtensions(FileName identifier, wxString& error, wxArrayString& warnings);

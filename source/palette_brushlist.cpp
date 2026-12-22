@@ -23,6 +23,7 @@
 #include "add_tileset_window.h"
 #include "add_item_window.h"
 #include "materials.h"
+#include "brush_chances_window.h"
 
 // ============================================================================
 // Brush Palette Panel
@@ -31,6 +32,7 @@
 BEGIN_EVENT_TABLE(BrushPalettePanel, PalettePanel)
 EVT_BUTTON(wxID_ADD, BrushPalettePanel::OnClickAddItemToTileset)
 EVT_BUTTON(wxID_NEW, BrushPalettePanel::OnClickAddTileset)
+EVT_BUTTON(wxID_PROPERTIES, BrushPalettePanel::OnClickEditChances)
 EVT_CHOICEBOOK_PAGE_CHANGING(wxID_ANY, BrushPalettePanel::OnSwitchingPage)
 EVT_CHOICEBOOK_PAGE_CHANGED(wxID_ANY, BrushPalettePanel::OnPageChanged)
 END_EVENT_TABLE()
@@ -57,6 +59,12 @@ BrushPalettePanel::BrushPalettePanel(wxWindow* parent, const TilesetContainer& t
 		tmpsizer->Add(buttonAddItemToTileset, wxSizerFlags(0).Center());
 
 		topsizer->Add(tmpsizer, 0, wxCENTER, 10);
+	}
+
+	if (category == TILESET_TERRAIN || category == TILESET_DOODAD) {
+		wxButton* buttonEditChances = newd wxButton(this, wxID_PROPERTIES, "Edit chances...");
+		buttonEditChances->SetToolTip("Edit the chances of the selected brush and save them to its file.");
+		topsizer->Add(buttonEditChances, 0, wxCENTER | wxTOP, 4);
 	}
 
 	for (TilesetContainer::const_iterator iter = tilesets.begin(); iter != tilesets.end(); ++iter) {
@@ -249,6 +257,10 @@ void BrushPalettePanel::OnClickAddTileset(wxCommandEvent& WXUNUSED(event)) {
 		g_gui.DestroyPalettes();
 		g_gui.NewPalette();
 	}
+}
+
+void BrushPalettePanel::OnClickEditChances(wxCommandEvent& WXUNUSED(event)) {
+	BrushChancesWindow::Edit(g_gui.root, GetSelectedBrush());
 }
 
 void BrushPalettePanel::OnClickAddItemToTileset(wxCommandEvent& WXUNUSED(event)) {

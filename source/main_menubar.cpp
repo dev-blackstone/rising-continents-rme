@@ -26,6 +26,7 @@
 #include "result_window.h"
 #include "extension_window.h"
 #include "find_item_window.h"
+#include "brush_chances_window.h"
 #include "settings.h"
 
 #include "gui.h"
@@ -75,6 +76,7 @@ MainMenuBar::MainMenuBar(MainFrame* frame) :
 
 	MAKE_ACTION(FIND_ITEM, wxITEM_NORMAL, OnSearchForItem);
 	MAKE_ACTION(REPLACE_ITEMS, wxITEM_NORMAL, OnReplaceItems);
+	MAKE_ACTION(EDIT_BRUSH_CHANCES, wxITEM_NORMAL, OnEditBrushChances);
 	MAKE_ACTION(SEARCH_ON_MAP_EVERYTHING, wxITEM_NORMAL, OnSearchForStuffOnMap);
 	MAKE_ACTION(SEARCH_ON_MAP_UNIQUE, wxITEM_NORMAL, OnSearchForUniqueOnMap);
 	MAKE_ACTION(SEARCH_ON_MAP_ACTION, wxITEM_NORMAL, OnSearchForActionOnMap);
@@ -387,6 +389,7 @@ void MainMenuBar::Update() {
 
 	EnableItem(FIND_ITEM, is_host);
 	EnableItem(REPLACE_ITEMS, is_local);
+	EnableItem(EDIT_BRUSH_CHANCES, loaded);
 	EnableItem(SEARCH_ON_MAP_EVERYTHING, is_host);
 	EnableItem(SEARCH_ON_MAP_UNIQUE, is_host);
 	EnableItem(SEARCH_ON_MAP_ACTION, is_host);
@@ -984,6 +987,10 @@ void MainMenuBar::OnReplaceItems(wxCommandEvent& WXUNUSED(event)) {
 			window->ShowReplaceItemsDialog(false);
 		}
 	}
+}
+
+void MainMenuBar::OnEditBrushChances(wxCommandEvent& WXUNUSED(event)) {
+	BrushChancesWindow::Edit(frame, g_gui.GetCurrentBrush());
 }
 
 namespace OnSearchForStuff {

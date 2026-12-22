@@ -531,6 +531,38 @@ bool GroundBrush::load(pugi::xml_node node, wxArrayString& warnings) {
 	return true;
 }
 
+void GroundBrush::reloadChances(pugi::xml_node node) {
+	std::vector<std::pair<uint16_t, int>> nodeItems;
+	for (pugi::xml_node childNode = node.first_child(); childNode; childNode = childNode.next_sibling()) {
+		if (as_lower_str(childNode.name()) == "item") {
+			nodeItems.emplace_back(childNode.attribute("id").as_ushort(), childNode.attribute("chance").as_int());
+		}
+	}
+
+	std::vector<uint16_t> ids;
+	std::vector<int> oldChances;
+	int previous = 0;
+	for (const ItemChanceBlock& block : border_items) {
+		ids.push_back(block.id);
+		oldChances.push_back(block.chance - previous);
+		previous = block.chance;
+	}
+
+	// border_items keeps running totals, as load() builds them.
+	const std::vector<int> chances = matchChances(ids, nodeItems);
+	total_chance = 0;
+	for (size_t i = 0; i < border_items.size(); ++i) {
+		total_chance += chances[i] >= 0 ? chances[i] : oldChances[i];
+		border_items[i].chance = total_chance;
+	}
+
+	pugi::xml_attribute attribute = node.attribute("randomize");
+	randomize = attribute ? attribute.as_bool() : true;
+	if (total_chance == 0) {
+		randomize = false;
+	}
+}
+
 void GroundBrush::undraw(BaseMap* map, Tile* tile) {
 	ASSERT(tile);
 	if (tile->hasGround() && tile->ground->getGroundBrush() == this) {

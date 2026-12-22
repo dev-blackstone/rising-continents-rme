@@ -36,6 +36,33 @@ TableBrush::~TableBrush() {
 	////
 }
 
+// The alignment of a <table align="..."> node, or TABLE_ALIGNMENT_UNKNOWN.
+static const uint32_t TABLE_ALIGNMENT_UNKNOWN = 0xFFFFFFFF;
+static uint32_t tableAlignmentFromName(const std::string& name) {
+	if (name == "vertical") {
+		return TABLE_VERTICAL;
+	}
+	if (name == "horizontal") {
+		return TABLE_HORIZONTAL;
+	}
+	if (name == "south") {
+		return TABLE_SOUTH_END;
+	}
+	if (name == "east") {
+		return TABLE_EAST_END;
+	}
+	if (name == "north") {
+		return TABLE_NORTH_END;
+	}
+	if (name == "west") {
+		return TABLE_WEST_END;
+	}
+	if (name == "alone") {
+		return TABLE_ALONE;
+	}
+	return TABLE_ALIGNMENT_UNKNOWN;
+}
+
 bool TableBrush::load(pugi::xml_node node, wxArrayString& warnings) {
 	if (const pugi::xml_attribute attribute = node.attribute("server_lookid")) {
 		look_id = g_items[attribute.as_ushort()].clientID;
@@ -56,22 +83,8 @@ bool TableBrush::load(pugi::xml_node node, wxArrayString& warnings) {
 			continue;
 		}
 
-		uint32_t alignment;
-		if (alignString == "vertical") {
-			alignment = TABLE_VERTICAL;
-		} else if (alignString == "horizontal") {
-			alignment = TABLE_HORIZONTAL;
-		} else if (alignString == "south") {
-			alignment = TABLE_SOUTH_END;
-		} else if (alignString == "east") {
-			alignment = TABLE_EAST_END;
-		} else if (alignString == "north") {
-			alignment = TABLE_NORTH_END;
-		} else if (alignString == "west") {
-			alignment = TABLE_WEST_END;
-		} else if (alignString == "alone") {
-			alignment = TABLE_ALONE;
-		} else {
+		const uint32_t alignment = tableAlignmentFromName(alignString);
+		if (alignment == TABLE_ALIGNMENT_UNKNOWN) {
 			warnings.push_back("Unknown table alignment '" + wxstr(alignString) + "'\n");
 			continue;
 		}
@@ -108,6 +121,40 @@ bool TableBrush::load(pugi::xml_node node, wxArrayString& warnings) {
 		}
 	}
 	return true;
+}
+
+void TableBrush::reloadChances(pugi::xml_node node) {
+	std::vector<std::pair<uint16_t, int>> nodeItems[7];
+	for (pugi::xml_node childNode = node.first_child(); childNode; childNode = childNode.next_sibling()) {
+		if (as_lower_str(childNode.name()) != "table") {
+			continue;
+		}
+		const uint32_t alignment = tableAlignmentFromName(childNode.attribute("align").as_string());
+		if (alignment >= 7) {
+			continue;
+		}
+		for (pugi::xml_node subChildNode = childNode.first_child(); subChildNode; subChildNode = subChildNode.next_sibling()) {
+			if (as_lower_str(subChildNode.name()) == "item") {
+				nodeItems[alignment].emplace_back(subChildNode.attribute("id").as_ushort(), subChildNode.attribute("chance").as_int());
+			}
+		}
+	}
+
+	for (uint32_t alignment = 0; alignment < 7; ++alignment) {
+		TableNode& tableNode = table_items[alignment];
+		std::vector<uint16_t> ids;
+		for (const TableType& tableType : tableNode.items) {
+			ids.push_back(tableType.item_id);
+		}
+		const std::vector<int> chances = matchChances(ids, nodeItems[alignment]);
+		tableNode.total_chance = 0;
+		for (size_t i = 0; i < tableNode.items.size(); ++i) {
+			if (chances[i] >= 0) {
+				tableNode.items[i].chance = chances[i];
+			}
+			tableNode.total_chance += tableNode.items[i].chance;
+		}
+	}
 }
 
 bool TableBrush::canDraw(BaseMap* map, const Position& position) const {

@@ -68,6 +68,82 @@ DoodadBrush::AlternativeBlock::~AlternativeBlock() {
 	}
 }
 
+void DoodadBrush::reloadChances(pugi::xml_node node) {
+	const std::string& thicknessString = node.attribute("thickness").as_string();
+	const size_t slash = thicknessString.find('/');
+	if (slash != std::string::npos) {
+		try {
+			thickness = boost::lexical_cast<int32_t>(thicknessString.substr(0, slash));
+			thickness_ceiling = std::max<int32_t>(thickness, boost::lexical_cast<int32_t>(thicknessString.substr(slash + 1)));
+		} catch (const boost::bad_lexical_cast&) {
+			// keeps the loaded thickness
+		}
+	}
+
+	// The node children of each alternative as load() reads them: one per <alternate>,
+	// and the items right under the brush go to the last one (or the first if there is none).
+	std::vector<std::vector<pugi::xml_node>> sources;
+	for (pugi::xml_node childNode = node.first_child(); childNode; childNode = childNode.next_sibling()) {
+		if (as_lower_str(childNode.name()) == "alternate") {
+			sources.emplace_back();
+			for (pugi::xml_node entry = childNode.first_child(); entry; entry = entry.next_sibling()) {
+				sources.back().push_back(entry);
+			}
+		}
+	}
+	if (sources.empty()) {
+		sources.emplace_back();
+	}
+	for (pugi::xml_node entry = node.first_child(); entry; entry = entry.next_sibling()) {
+		sources.back().push_back(entry);
+	}
+
+	for (size_t index = 0; index < alternatives.size() && index < sources.size(); ++index) {
+		AlternativeBlock* alternative = alternatives[index];
+		std::vector<std::pair<uint16_t, int>> singleItems;
+		std::vector<int> compositeChances;
+		for (const pugi::xml_node& entry : sources[index]) {
+			// load() skips entries without a chance.
+			const pugi::xml_attribute chance = entry.attribute("chance");
+			if (!chance) {
+				continue;
+			}
+			const std::string& name = as_lower_str(entry.name());
+			if (name == "item") {
+				singleItems.emplace_back(entry.attribute("id").as_ushort(), chance.as_int());
+			} else if (name == "composite") {
+				compositeChances.push_back(chance.as_int());
+			}
+		}
+
+		std::vector<uint16_t> ids;
+		for (const SingleBlock& single : alternative->single_items) {
+			ids.push_back(single.item ? single.item->getID() : 0);
+		}
+		const std::vector<int> chances = matchChances(ids, singleItems);
+		alternative->single_chance = 0;
+		for (size_t i = 0; i < alternative->single_items.size(); ++i) {
+			if (chances[i] >= 0) {
+				alternative->single_items[i].chance = chances[i];
+			}
+			alternative->single_chance += alternative->single_items[i].chance;
+		}
+
+		// Composites keep running totals and load() keeps every composite with a chance.
+		int previous = 0;
+		std::vector<int> oldComposite;
+		for (const CompositeBlock& composite : alternative->composite_items) {
+			oldComposite.push_back(composite.chance - previous);
+			previous = composite.chance;
+		}
+		alternative->composite_chance = 0;
+		for (size_t i = 0; i < alternative->composite_items.size(); ++i) {
+			alternative->composite_chance += i < compositeChances.size() ? compositeChances[i] : oldComposite[i];
+			alternative->composite_items[i].chance = alternative->composite_chance;
+		}
+	}
+}
+
 bool DoodadBrush::loadAlternative(pugi::xml_node node, wxArrayString& warnings, AlternativeBlock* which) {
 	AlternativeBlock* alternativeBlock;
 	if (which) {

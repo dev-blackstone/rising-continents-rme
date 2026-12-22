@@ -104,6 +104,16 @@ public:
 		return true;
 	}
 
+	// Takes the chances (and the doodad thickness) again from the brush's definition node
+	// after they were edited; which items the brush has stays as loaded. Entries are matched
+	// to the node in the order load() read them, so the node must still hold the same items.
+	virtual void reloadChances(pugi::xml_node node) { }
+
+	// For reloadChances: the chance of each loaded entry (by item id, in load order) taken
+	// from the node items (id, chance) in document order. Node items load() skipped are
+	// passed over; an entry without a matching node item gets -1.
+	static std::vector<int> matchChances(const std::vector<uint16_t>& loadedIds, const std::vector<std::pair<uint16_t, int>>& nodeItems);
+
 	virtual void draw(BaseMap* map, Tile* tile, void* parameter = nullptr) = 0;
 	virtual void undraw(BaseMap* map, Tile* tile) = 0;
 	virtual bool canDraw(BaseMap* map, const Position& position) const = 0;

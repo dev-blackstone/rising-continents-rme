@@ -191,6 +191,7 @@ public:
 	void OnPageChanged(wxChoicebookEvent& event);
 	void OnClickAddTileset(wxCommandEvent& WXUNUSED(event));
 	void OnClickAddItemToTileset(wxCommandEvent& WXUNUSED(event));
+	void OnClickEditChances(wxCommandEvent& WXUNUSED(event));
 
 protected:
 	PaletteType palette_type;

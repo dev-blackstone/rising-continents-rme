@@ -50,6 +50,7 @@ void Materials::clear() {
 
 	tilesets.clear();
 	extensions.clear();
+	brushSources.clear();
 }
 
 const MaterialsExtensionList& Materials::getExtensions() {
@@ -218,6 +219,9 @@ bool Materials::unserializeMaterials(const FileName& filename, pugi::xml_node no
 				warnings.push_back("materials.xml: " + warning);
 			}
 		} else if (childName == "brush") {
+			if (childNode.first_child() && childNode.attribute("name")) {
+				brushSources[childNode.attribute("name").as_string()].push_back(filename.GetFullPath());
+			}
 			g_brushes.unserializeBrush(childNode, warnings);
 			if (warning.size()) {
 				warnings.push_back("materials.xml: " + warning);
