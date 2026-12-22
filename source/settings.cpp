@@ -349,6 +349,9 @@ void Settings::IO(IOMode mode) {
 	// experimental
 	section("experimental");
 	Int(EXPERIMENTAL_FOG, 0);
+	// Ambient light level 0-255 like the server's world light (40 = night, 250 = day)
+	Int(LIGHT_AMBIENT_ABOVE, 40);
+	Int(LIGHT_AMBIENT_BELOW, 25);
 
 	section("");
 	Int(GOTO_WEBSITE_ON_BOOT, 0);

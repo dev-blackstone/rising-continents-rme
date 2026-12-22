@@ -392,7 +392,8 @@ public:
 	void setDescription(const std::string& str);
 	std::string getDescription() const;
 
-	void animate();
+	// Moves to the current animation frame; false if the item has no animation
+	bool animate();
 	int getFrame() const {
 		return frame;
 	}

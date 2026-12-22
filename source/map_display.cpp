@@ -198,6 +198,8 @@ void MapCanvas::GetViewBox(int* view_scroll_x, int* view_scroll_y, int* screensi
 void MapCanvas::OnPaint(wxPaintEvent& event) {
 	SetCurrent(*g_gui.GetGLContext(this));
 
+	wxStopWatch frame_watch;
+
 	if (g_gui.IsRenderingEnabled()) {
 		DrawingOptions& options = drawer->getOptions();
 		if (screenshot_buffer) {
@@ -257,6 +259,15 @@ void MapCanvas::OnPaint(wxPaintEvent& event) {
 
 	// Clean unused textures
 	g_gui.gfx.garbageCollection();
+
+	// Frame time: wait for the GPU so the number includes its work
+	glFinish();
+	const double ms = frame_watch.TimeInMicro().ToDouble() / 1000.0;
+	frame_ms = frame_ms == 0.0 ? ms : frame_ms * 0.8 + ms * 0.2;
+	if (frame_status_watch.Time() > 250) {
+		frame_status_watch.Start();
+		UpdateZoomStatus();
+	}
 
 	// Swap buffer
 	SwapBuffers();
@@ -437,6 +448,9 @@ void MapCanvas::UpdateZoomStatus() {
 	int percentage = (int)((1.0 / zoom) * 100);
 	wxString ss;
 	ss << "zoom: " << percentage << "%";
+	if (frame_ms > 0.0) {
+		ss << "  |  " << wxString::Format("%.1f", frame_ms) << " ms/frame";
+	}
 	g_gui.root->SetStatusText(ss, 3);
 }
 
@@ -2788,8 +2802,13 @@ AnimationTimer::~AnimationTimer() {
 	////
 };
 
+bool MapCanvas::hasAnimation() const {
+	return drawer && drawer->drew_animation;
+}
+
 void AnimationTimer::Notify() {
-	if (map_canvas->GetZoom() <= 2.0) {
+	// Redraw only while animated items are in view; any other redraw notices new ones
+	if (map_canvas->GetZoom() <= 2.0 && map_canvas->hasAnimation()) {
 		map_canvas->Refresh();
 	}
 };

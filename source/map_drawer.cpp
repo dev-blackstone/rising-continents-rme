@@ -199,8 +199,10 @@ void MapDrawer::Release() {
 }
 
 void MapDrawer::Draw() {
+	drew_animation = false;
 	DrawBackground();
 	DrawMap();
+	batch.flush();
 	if (options.isDrawLight()) {
 		DrawLight();
 	}
@@ -229,6 +231,7 @@ void MapDrawer::Draw() {
 			overlayHasTooltips = drawOverlayCommands(hoverState.commands) || overlayHasTooltips;
 		}
 	}
+	batch.flush();
 	if (options.show_tooltips || overlayHasTooltips) {
 		DrawTooltips();
 	}
@@ -292,6 +295,7 @@ bool MapDrawer::drawOverlayCommands(const std::vector<MapOverlayCommand>& comman
 	if (commands.empty()) {
 		return false;
 	}
+	batch.flush();
 
 	int vPort[4];
 	glGetIntegerv(GL_VIEWPORT, vPort);
@@ -372,6 +376,7 @@ bool MapDrawer::drawOverlayCommands(const std::vector<MapOverlayCommand>& comman
 
 			glLineWidth(cmd.width);
 			glColor4ub(cmd.color.Red(), cmd.color.Green(), cmd.color.Blue(), cmd.color.Alpha());
+			batch.flush();
 			glBegin(GL_LINES);
 			glVertex2f(x1, y1);
 			glVertex2f(x2, y2);
@@ -454,6 +459,14 @@ void MapDrawer::DrawBackground() {
 	// glEnable(GL_ALPHA_TEST);
 }
 
+// Like the game client: items with elevation raise the next items on their tile, at most this far
+constexpr int MaxElevation = 24;
+
+inline void limitElevation(int& draw_x, int& draw_y, int base_x, int base_y) {
+	draw_x = std::max(draw_x, base_x - MaxElevation);
+	draw_y = std::max(draw_y, base_y - MaxElevation);
+}
+
 inline int getFloorAdjustment(int floor) {
 	if (floor > GROUND_LAYER) { // Underground
 		return 0; // No adjustment
@@ -500,6 +513,7 @@ void MapDrawer::DrawMap() {
 			}
 
 			glColor4ub(0, 0, 0, 128);
+			batch.flush();
 			glBegin(GL_QUADS);
 			glVertex2f(0, int(screensize_y * zoom));
 			glVertex2f(int(screensize_x * zoom), int(screensize_y * zoom));
@@ -513,6 +527,9 @@ void MapDrawer::DrawMap() {
 		}
 
 		if (map_z >= end_z) {
+			if (options.isDrawLight()) {
+				light_drawer->beginFloor();
+			}
 			int nd_start_x = start_x & ~3;
 			int nd_start_y = start_y & ~3;
 			int nd_end_x = (end_x & ~3) + 4;
@@ -551,6 +568,7 @@ void MapDrawer::DrawMap() {
 						int cx = (nd_map_x)*TileSize - view_scroll_x - getFloorAdjustment(floor);
 
 						glColor4ub(255, 0, 255, 128);
+						batch.flush();
 						glBegin(GL_QUADS);
 						glVertex2f(cx, cy + TileSize * 4);
 						glVertex2f(cx + TileSize * 4, cy + TileSize * 4);
@@ -598,6 +616,8 @@ void MapDrawer::DrawMap() {
 
 						int draw_x = ((map_x * TileSize) - view_scroll_x) - offset;
 						int draw_y = ((map_y * TileSize) - view_scroll_y) - offset;
+						const int base_x = draw_x;
+						const int base_y = draw_y;
 
 						// Draw ground
 						uint8_t r = 160, g = 160, b = 160;
@@ -628,6 +648,7 @@ void MapDrawer::DrawMap() {
 								g /= 2;
 							}
 							BlitItem(draw_x, draw_y, tile, tile->ground, true, r, g, b, 160);
+							limitElevation(draw_x, draw_y, base_x, base_y);
 						}
 
 						// Draw items on the tile
@@ -639,6 +660,7 @@ void MapDrawer::DrawMap() {
 								} else {
 									BlitItem(draw_x, draw_y, tile, *it, true, 160, 160, 160, 160);
 								}
+								limitElevation(draw_x, draw_y, base_x, base_y);
 							}
 							if (tile->creature && options.show_creatures) {
 								BlitCreature(draw_x, draw_y, tile->creature);
@@ -722,6 +744,7 @@ void MapDrawer::DrawIngameBox() {
 void MapDrawer::DrawGrid() {
 	for (int y = start_y; y < end_y; ++y) {
 		glColor4ub(255, 255, 255, 128);
+		batch.flush();
 		glBegin(GL_LINES);
 		glVertex2f(start_x * TileSize - view_scroll_x, y * TileSize - view_scroll_y);
 		glVertex2f(end_x * TileSize - view_scroll_x, y * TileSize - view_scroll_y);
@@ -730,6 +753,7 @@ void MapDrawer::DrawGrid() {
 
 	for (int x = start_x; x < end_x; ++x) {
 		glColor4ub(255, 255, 255, 128);
+		batch.flush();
 		glBegin(GL_LINES);
 		glVertex2f(x * TileSize - view_scroll_x, start_y * TileSize - view_scroll_y);
 		glVertex2f(x * TileSize - view_scroll_x, end_y * TileSize - view_scroll_y);
@@ -879,6 +903,7 @@ void MapDrawer::DrawSelectionBox() {
 	glLineStipple(1, 0xf0);
 	glLineWidth(1.0);
 	glColor4f(1.0, 1.0, 1.0, 1.0);
+	batch.flush();
 	glBegin(GL_LINES);
 	for (int i = 0; i < 4; i++) {
 		glVertex2f(lines[i][0], lines[i][1]);
@@ -923,6 +948,7 @@ void MapDrawer::DrawLiveCursors() {
 		float draw_y = ((cursor.pos.y * TileSize) - view_scroll_y) - offset;
 
 		glColor(cursor.color);
+		batch.flush();
 		glBegin(GL_QUADS);
 		glVertex2f(draw_x, draw_y);
 		glVertex2f(draw_x + TileSize, draw_y);
@@ -976,6 +1002,7 @@ void MapDrawer::DrawBrush() {
 			int delta_y = last_click_end_sy - last_click_start_sy;
 
 			glColor(brushColor);
+			batch.flush();
 			glBegin(GL_QUADS);
 			{
 				glVertex2f(last_click_start_sx, last_click_start_sy + TileSize);
@@ -1058,6 +1085,7 @@ void MapDrawer::DrawBrush() {
 					int last_click_end_sy = last_click_end_map_y * TileSize - view_scroll_y - getFloorAdjustment(floor);
 
 					glColor(brushColor);
+					batch.flush();
 					glBegin(GL_QUADS);
 					glVertex2f(last_click_start_sx, last_click_start_sy);
 					glVertex2f(last_click_end_sx, last_click_start_sy);
@@ -1113,6 +1141,7 @@ void MapDrawer::DrawBrush() {
 								DrawRawBrush(cx, cy, raw_brush->getItemType(), 160, 160, 160, 160);
 							} else {
 								glColor(brushColor);
+								batch.flush();
 								glBegin(GL_QUADS);
 								glVertex2f(cx, cy + TileSize);
 								glVertex2f(cx + TileSize, cy + TileSize);
@@ -1145,6 +1174,7 @@ void MapDrawer::DrawBrush() {
 			int delta_y = end_sy - start_sy;
 
 			glColor(brushColor);
+			batch.flush();
 			glBegin(GL_QUADS);
 			{
 				glVertex2f(start_sx, start_sy + TileSize);
@@ -1179,6 +1209,7 @@ void MapDrawer::DrawBrush() {
 			int cy = (mouse_map_y)*TileSize - view_scroll_y - getFloorAdjustment(floor);
 
 			glColorCheck(brush, Position(mouse_map_x, mouse_map_y, floor));
+			batch.flush();
 			glBegin(GL_QUADS);
 			glVertex2f(cx, cy + TileSize);
 			glVertex2f(cx + TileSize, cy + TileSize);
@@ -1223,6 +1254,7 @@ void MapDrawer::DrawBrush() {
 										glColor(brushColor);
 									}
 
+									batch.flush();
 									glBegin(GL_QUADS);
 									glVertex2f(cx, cy + TileSize);
 									glVertex2f(cx + TileSize, cy + TileSize);
@@ -1249,6 +1281,7 @@ void MapDrawer::DrawBrush() {
 										glColor(brushColor);
 									}
 
+									batch.flush();
 									glBegin(GL_QUADS);
 									glVertex2f(cx, cy + TileSize);
 									glVertex2f(cx + TileSize, cy + TileSize);
@@ -1397,7 +1430,7 @@ void MapDrawer::BlitItem(int& draw_x, int& draw_y, const Position& pos, Item* it
 	for (int cx = 0; cx != spr->width; cx++) {
 		for (int cy = 0; cy != spr->height; cy++) {
 			for (int cf = 0; cf != spr->layers; cf++) {
-				int texnum = spr->getHardwareID(cx, cy, cf, subtype, pattern_x, pattern_y, pattern_z, frame);
+				const SpriteAtlas::Slot* texnum = spr->getAtlasSlot(cx, cy, cf, subtype, pattern_x, pattern_y, pattern_z, frame);
 				glBlitTexture(screenx - cx * TileSize, screeny - cy * TileSize, texnum, red, green, blue, alpha);
 			}
 		}
@@ -1467,7 +1500,7 @@ void MapDrawer::BlitSpriteType(int screenx, int screeny, uint32_t spriteid, int 
 	for (int cx = 0; cx != spr->width; ++cx) {
 		for (int cy = 0; cy != spr->height; ++cy) {
 			for (int cf = 0; cf != spr->layers; ++cf) {
-				int texnum = spr->getHardwareID(cx, cy, cf, -1, 0, 0, 0, tme);
+				const SpriteAtlas::Slot* texnum = spr->getAtlasSlot(cx, cy, cf, -1, 0, 0, 0, tme);
 				// printf("CF: %d\tTexturenum: %d\n", cf, texnum);
 				glBlitTexture(screenx - cx * TileSize, screeny - cy * TileSize, texnum, red, green, blue, alpha);
 			}
@@ -1486,7 +1519,7 @@ void MapDrawer::BlitSpriteType(int screenx, int screeny, GameSprite* spr, int re
 	for (int cx = 0; cx != spr->width; ++cx) {
 		for (int cy = 0; cy != spr->height; ++cy) {
 			for (int cf = 0; cf != spr->layers; ++cf) {
-				int texnum = spr->getHardwareID(cx, cy, cf, -1, 0, 0, 0, tme);
+				const SpriteAtlas::Slot* texnum = spr->getAtlasSlot(cx, cy, cf, -1, 0, 0, 0, tme);
 				// printf("CF: %d\tTexturenum: %d\n", cf, texnum);
 				glBlitTexture(screenx - cx * TileSize, screeny - cy * TileSize, texnum, red, green, blue, alpha);
 			}
@@ -1522,7 +1555,7 @@ void MapDrawer::BlitCreature(int screenx, int screeny, const Outfit& outfit, Dir
 
 				for (int cx = 0; cx != mountSpr->width; ++cx) {
 					for (int cy = 0; cy != mountSpr->height; ++cy) {
-						int texnum = mountSpr->getHardwareID(cx, cy, (int)dir, 0, 0, mountOutfit, tme);
+						const SpriteAtlas::Slot* texnum = mountSpr->getAtlasSlot(cx, cy, (int)dir, 0, 0, mountOutfit, tme);
 						glBlitTexture(screenx - cx * TileSize, screeny - cy * TileSize, texnum, red, green, blue, alpha);
 					}
 				}
@@ -1541,7 +1574,7 @@ void MapDrawer::BlitCreature(int screenx, int screeny, const Outfit& outfit, Dir
 
 			for (int cx = 0; cx != spr->width; ++cx) {
 				for (int cy = 0; cy != spr->height; ++cy) {
-					int texnum = spr->getHardwareID(cx, cy, (int)dir, pattern_y, pattern_z, outfit, tme);
+					const SpriteAtlas::Slot* texnum = spr->getAtlasSlot(cx, cy, (int)dir, pattern_y, pattern_z, outfit, tme);
 					glBlitTexture(screenx - cx * TileSize, screeny - cy * TileSize, texnum, red, green, blue, alpha);
 				}
 			}
@@ -1568,23 +1601,11 @@ void MapDrawer::BlitSquare(int sx, int sy, int red, int green, int blue, int alp
 		return;
 	}
 
-	int texnum = spr->getHardwareID(0, 0, 0, -1, 0, 0, 0, 0);
-	if (texnum == 0) {
+	const SpriteAtlas::Slot* slot = spr->getAtlasSlot(0, 0, 0, -1, 0, 0, 0, 0);
+	if (!slot) {
 		return;
 	}
-
-	glBindTexture(GL_TEXTURE_2D, texnum);
-	glColor4ub(uint8_t(red), uint8_t(green), uint8_t(blue), uint8_t(alpha));
-	glBegin(GL_QUADS);
-	glTexCoord2f(0.f, 0.f);
-	glVertex2f(sx, sy);
-	glTexCoord2f(1.f, 0.f);
-	glVertex2f(sx + TileSize, sy);
-	glTexCoord2f(1.f, 1.f);
-	glVertex2f(sx + TileSize, sy + TileSize);
-	glTexCoord2f(0.f, 1.f);
-	glVertex2f(sx, sy + TileSize);
-	glEnd();
+	batch.add(g_gui.gfx.atlas, *slot, sx, sy, TileSize, TileSize, uint8_t(red), uint8_t(green), uint8_t(blue), uint8_t(alpha));
 }
 
 void MapDrawer::DrawRawBrush(int screenx, int screeny, ItemType* itemType, uint8_t r, uint8_t g, uint8_t b, uint8_t alpha) {
@@ -1724,6 +1745,8 @@ void MapDrawer::DrawTile(TileLocation* location) {
 
 	int draw_x = ((map_x * TileSize) - view_scroll_x) - offset;
 	int draw_y = ((map_y * TileSize) - view_scroll_y) - offset;
+	const int base_x = draw_x;
+	const int base_y = draw_y;
 
 	uint8_t r = 255, g = 255, b = 255;
 
@@ -1792,10 +1815,11 @@ void MapDrawer::DrawTile(TileLocation* location) {
 	} else {
 		if (tile->ground) {
 			if (options.show_preview && zoom <= 2.0) {
-				tile->ground->animate();
+				drew_animation |= tile->ground->animate();
 			}
 
 			BlitItem(draw_x, draw_y, tile, tile->ground, false, r, g, b);
+			limitElevation(draw_x, draw_y, base_x, base_y);
 		} else if (options.always_show_zones && (r != 255 || g != 255 || b != 255)) {
 			DrawRawBrush(draw_x, draw_y, &g_items[SPRITE_ZONE], r, g, b, 60);
 		}
@@ -1817,7 +1841,7 @@ void MapDrawer::DrawTile(TileLocation* location) {
 
 				// item animation
 				if (options.show_preview && zoom <= 2.0) {
-					(*it)->animate();
+					drew_animation |= (*it)->animate();
 				}
 
 				// item sprite
@@ -1836,6 +1860,7 @@ void MapDrawer::DrawTile(TileLocation* location) {
 					}
 					BlitItem(draw_x, draw_y, tile, *it, false, r, g, b);
 				}
+				limitElevation(draw_x, draw_y, base_x, base_y);
 			}
 			// monster/npc on tile
 			if (tile->creature && options.show_creatures) {
@@ -1907,6 +1932,7 @@ void MapDrawer::DrawBrushIndicator(int x, int y, Brush* brush, uint8_t r, uint8_
 	};
 
 	// circle
+	batch.flush();
 	glBegin(GL_TRIANGLE_FAN);
 	glColor4ub(0x00, 0x00, 0x00, 0x50);
 	glVertex2i(x, y);
@@ -1918,6 +1944,7 @@ void MapDrawer::DrawBrushIndicator(int x, int y, Brush* brush, uint8_t r, uint8_
 
 	// background
 	glColor4ub(r, g, b, 0xB4);
+	batch.flush();
 	glBegin(GL_POLYGON);
 	for (int i = 0; i < 8; ++i) {
 		glVertex2i(vertexes[i][0] + x, vertexes[i][1] + y);
@@ -1927,6 +1954,7 @@ void MapDrawer::DrawBrushIndicator(int x, int y, Brush* brush, uint8_t r, uint8_
 	// borders
 	glColor4ub(0x00, 0x00, 0x00, 0xB4);
 	glLineWidth(1.0);
+	batch.flush();
 	glBegin(GL_LINES);
 	for (int i = 0; i < 8; ++i) {
 		glVertex2i(vertexes[i][0] + x, vertexes[i][1] + y);
@@ -1938,6 +1966,7 @@ void MapDrawer::DrawBrushIndicator(int x, int y, Brush* brush, uint8_t r, uint8_
 void MapDrawer::DrawHookIndicator(int x, int y, const ItemType& type) {
 	glDisable(GL_TEXTURE_2D);
 	glColor4ub(uint8_t(0), uint8_t(0), uint8_t(255), uint8_t(200));
+	batch.flush();
 	glBegin(GL_QUADS);
 	if (type.hookSouth) {
 		x -= 10;
@@ -2018,6 +2047,7 @@ void MapDrawer::DrawTooltips() {
 
 		// background
 		glColor4ub(tooltip->r, tooltip->g, tooltip->b, 255);
+		batch.flush();
 		glBegin(GL_POLYGON);
 		for (int i = 0; i < 8; ++i) {
 			glVertex2f(vertexes[i][0], vertexes[i][1]);
@@ -2027,6 +2057,7 @@ void MapDrawer::DrawTooltips() {
 		// borders
 		glColor4ub(0, 0, 0, 255);
 		glLineWidth(1.0);
+		batch.flush();
 		glBegin(GL_LINES);
 		for (int i = 0; i < 8; ++i) {
 			glVertex2f(vertexes[i][0], vertexes[i][1]);
@@ -2039,12 +2070,14 @@ void MapDrawer::DrawTooltips() {
 			startx += (3.0f * scale);
 			starty += (14.0f * scale);
 			glColor4ub(0, 0, 0, 255);
+			batch.flush();
 			glRasterPos2f(startx, starty);
 			char_count = 0;
 			line_char_count = 0;
 			for (const char* c = text; *c != '\0'; c++) {
 				if (*c == '\n' || (line_char_count >= MapTooltip::MAX_CHARS_PER_LINE && *c == ' ')) {
 					starty += (14.0f * scale);
+					batch.flush();
 					glRasterPos2f(startx, starty);
 					line_char_count = 0;
 				}
@@ -2065,7 +2098,9 @@ void MapDrawer::DrawTooltips() {
 }
 
 void MapDrawer::DrawLight() {
-	// draw in-game light
+	// draw in-game light: white world light like the server sends (colour 215)
+	const int level = floor <= GROUND_LAYER ? g_settings.getInteger(Config::LIGHT_AMBIENT_ABOVE) : g_settings.getInteger(Config::LIGHT_AMBIENT_BELOW);
+	light_drawer->setAmbientLight(215, static_cast<uint8_t>(std::clamp(level, 0, 255)));
 	light_drawer->draw(start_x, start_y, end_x, end_y, view_scroll_x, view_scroll_y, options.experimental_fog);
 }
 
@@ -2089,11 +2124,17 @@ void MapDrawer::AddLight(TileLocation* location) {
 		return;
 	}
 
+	// Same offset as DrawTile, so the light sits where the tile is drawn
 	const auto& position = location->getPosition();
+	const int offset = position.z <= GROUND_LAYER ? GROUND_LAYER - position.z : floor - position.z;
+	const int field_x = position.x - offset;
+	const int field_y = position.y - offset;
 
 	if (tile->ground) {
+		// Solid ground hides the light of the floors below (OTClientV8 setFieldBrightness)
+		light_drawer->blockField(field_x, field_y);
 		if (tile->ground->hasLight()) {
-			light_drawer->addLight(position.x, position.y, position.z, tile->ground->getLight());
+			light_drawer->addLight(field_x, field_y, tile->ground->getLight());
 		}
 	}
 
@@ -2101,7 +2142,7 @@ void MapDrawer::AddLight(TileLocation* location) {
 	if (!hidden && !tile->items.empty()) {
 		for (auto item : tile->items) {
 			if (item->hasLight()) {
-				light_drawer->addLight(position.x, position.y, position.z, item->getLight());
+				light_drawer->addLight(field_x, field_y, item->getLight());
 			}
 		}
 	}
@@ -2132,20 +2173,9 @@ void MapDrawer::TakeScreenshot(uint8_t* screenshot_buffer) {
 	}
 }
 
-void MapDrawer::glBlitTexture(int sx, int sy, int texture_number, int red, int green, int blue, int alpha) {
-	if (texture_number != 0) {
-		glBindTexture(GL_TEXTURE_2D, texture_number);
-		glColor4ub(uint8_t(red), uint8_t(green), uint8_t(blue), uint8_t(alpha));
-		glBegin(GL_QUADS);
-		glTexCoord2f(0.f, 0.f);
-		glVertex2f(sx, sy);
-		glTexCoord2f(1.f, 0.f);
-		glVertex2f(sx + TileSize, sy);
-		glTexCoord2f(1.f, 1.f);
-		glVertex2f(sx + TileSize, sy + TileSize);
-		glTexCoord2f(0.f, 1.f);
-		glVertex2f(sx, sy + TileSize);
-		glEnd();
+void MapDrawer::glBlitTexture(int sx, int sy, const SpriteAtlas::Slot* slot, int red, int green, int blue, int alpha) {
+	if (slot) {
+		batch.add(g_gui.gfx.atlas, *slot, sx, sy, TileSize, TileSize, uint8_t(red), uint8_t(green), uint8_t(blue), uint8_t(alpha));
 	}
 }
 
@@ -2153,14 +2183,7 @@ void MapDrawer::glBlitSquare(int sx, int sy, int red, int green, int blue, int a
 	if (size == 0) {
 		size = TileSize;
 	}
-
-	glColor4ub(uint8_t(red), uint8_t(green), uint8_t(blue), uint8_t(alpha));
-	glBegin(GL_QUADS);
-	glVertex2f(sx, sy);
-	glVertex2f(sx + size, sy);
-	glVertex2f(sx + size, sy + size);
-	glVertex2f(sx, sy + size);
-	glEnd();
+	batch.add(g_gui.gfx.atlas, g_gui.gfx.atlas.white(), sx, sy, size, size, uint8_t(red), uint8_t(green), uint8_t(blue), uint8_t(alpha));
 }
 
 void MapDrawer::glColor(wxColor color) {
@@ -2221,6 +2244,7 @@ void MapDrawer::glColorCheck(Brush* brush, const Position& pos) {
 void MapDrawer::drawRect(int x, int y, int w, int h, const wxColor& color, int width) {
 	glLineWidth(width);
 	glColor4ub(color.Red(), color.Green(), color.Blue(), color.Alpha());
+	batch.flush();
 	glBegin(GL_LINE_STRIP);
 	glVertex2f(x, y);
 	glVertex2f(x + w, y);
@@ -2232,6 +2256,7 @@ void MapDrawer::drawRect(int x, int y, int w, int h, const wxColor& color, int w
 
 void MapDrawer::drawFilledRect(int x, int y, int w, int h, const wxColor& color) {
 	glColor4ub(color.Red(), color.Green(), color.Blue(), color.Alpha());
+	batch.flush();
 	glBegin(GL_QUADS);
 	glVertex2f(x, y);
 	glVertex2f(x + w, y);

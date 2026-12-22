@@ -150,6 +150,11 @@ protected:
 
 	Editor& editor;
 	MapDrawer* drawer;
+
+public:
+	bool hasAnimation() const;
+
+protected:
 	int keyCode;
 	int countMaxFills = 0;
 
@@ -194,6 +199,9 @@ protected:
 	uint32_t current_house_id;
 
 	wxStopWatch refresh_watch;
+	// Average time to draw one frame (ms), shown next to the zoom in the status bar
+	double frame_ms = 0.0;
+	wxStopWatch frame_status_watch;
 	MapPopupMenu* popup_menu;
 	AnimationTimer* animation_timer;
 

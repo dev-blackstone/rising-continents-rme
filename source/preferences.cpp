@@ -281,6 +281,17 @@ wxNotebookPage* PreferencesWindow::CreateGraphicsPage() {
 	subsizer->Add(screenshot_format_choice, 0);
 	SetWindowToolTip(screenshot_format_choice, tmp, "This will affect the screenshot format used by the editor.\nTo take a screenshot, press F11.");
 
+	// Ambient light for View > Show Lights, like the server's world light
+	subsizer->Add(tmp = newd wxStaticText(graphics_page, wxID_ANY, "Ambient light above ground: "), 0);
+	light_above_spin = newd wxSpinCtrl(graphics_page, wxID_ANY, i2ws(g_settings.getInteger(Config::LIGHT_AMBIENT_ABOVE)), wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 255);
+	subsizer->Add(light_above_spin, 0);
+	SetWindowToolTip(light_above_spin, tmp, "Light level 0-255 when Show Lights is on, for floors 0-7.\nThe server's world light is 40 at night and 250 by day.");
+
+	subsizer->Add(tmp = newd wxStaticText(graphics_page, wxID_ANY, "Ambient light underground: "), 0);
+	light_below_spin = newd wxSpinCtrl(graphics_page, wxID_ANY, i2ws(g_settings.getInteger(Config::LIGHT_AMBIENT_BELOW)), wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 255);
+	subsizer->Add(light_below_spin, 0);
+	SetWindowToolTip(light_below_spin, tmp, "Light level 0-255 when Show Lights is on, for floors 8-15.\nThe game client has no world light underground (0) unless its ambient light option is raised.");
+
 	sizer->Add(subsizer, 1, wxEXPAND | wxALL, 5);
 
 	// Advanced g_settings
@@ -660,6 +671,8 @@ void PreferencesWindow::Apply() {
 	// g_settings.setInteger(Config::CURSOR_ALT_ALPHA, clr.Alpha());
 
 	g_settings.setInteger(Config::HIDE_ITEMS_WHEN_ZOOMED, hide_items_when_zoomed_chkbox->GetValue());
+	g_settings.setInteger(Config::LIGHT_AMBIENT_ABOVE, light_above_spin->GetValue());
+	g_settings.setInteger(Config::LIGHT_AMBIENT_BELOW, light_below_spin->GetValue());
 	/*
 	g_settings.setInteger(Config::TEXTURE_MANAGEMENT, texture_managment_chkbox->GetValue());
 	g_settings.setInteger(Config::TEXTURE_CLEAN_PULSE, clean_interval_spin->GetValue());

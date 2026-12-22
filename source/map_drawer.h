@@ -19,6 +19,7 @@
 #define RME_MAP_DRAWER_H_
 
 #include "map_overlay.h"
+#include "sprite_batch.h"
 
 class GameSprite;
 
@@ -97,6 +98,8 @@ class MapDrawer {
 	Editor& editor;
 	DrawingOptions options;
 	std::shared_ptr<LightDrawer> light_drawer;
+	// Sprites and squares of the frame, drawn together (see sprite_batch.h)
+	SpriteBatch batch;
 
 	float zoom;
 
@@ -120,6 +123,8 @@ public:
 
 	bool dragging;
 	bool dragging_draw;
+	// The last frame showed an animated item (the animation timer only redraws then)
+	bool drew_animation = false;
 
 	void SetupVars();
 	void SetupGL();
@@ -177,7 +182,7 @@ protected:
 	};
 
 	void getColor(Brush* brush, const Position& position, uint8_t& r, uint8_t& g, uint8_t& b);
-	void glBlitTexture(int sx, int sy, int texture_number, int red, int green, int blue, int alpha);
+	void glBlitTexture(int sx, int sy, const SpriteAtlas::Slot* slot, int red, int green, int blue, int alpha);
 	void glBlitSquare(int sx, int sy, int red, int green, int blue, int alpha, int size = 0);
 	void glColor(wxColor color);
 	void glColor(BrushColor color);

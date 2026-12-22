@@ -402,14 +402,15 @@ BorderType Item::getBorderAlignment() const {
 	return it.border_alignment;
 }
 
-void Item::animate() {
+bool Item::animate() {
 	ItemType& type = g_items[id];
 	GameSprite* sprite = type.sprite;
 	if (!sprite || !sprite->animator) {
-		return;
+		return false;
 	}
 
 	frame = sprite->animator->getFrame();
+	return true;
 }
 
 // ============================================================================

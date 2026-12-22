@@ -18,9 +18,11 @@
 #include "main.h"
 #include "light_drawer.h"
 
+#include <cmath>
+
 LightDrawer::LightDrawer() {
 	texture = 0;
-	global_color = wxColor(50, 50, 50, 255);
+	global_color = wxColor(0, 0, 0, 255);
 }
 
 LightDrawer::~LightDrawer() {
@@ -34,35 +36,57 @@ void LightDrawer::draw(int map_x, int map_y, int end_x, int end_y, int scroll_x,
 		createGLTexture();
 	}
 
-	int w = end_x - map_x;
-	int h = end_y - map_y;
+	const int w = end_x - map_x;
+	const int h = end_y - map_y;
+	if (w <= 0 || h <= 0) {
+		return;
+	}
 
 	buffer.resize(static_cast<size_t>(w * h * PixelFormatRGBA));
+	for (int i = 0; i < w * h; ++i) {
+		buffer[i * PixelFormatRGBA] = global_color.Red();
+		buffer[i * PixelFormatRGBA + 1] = global_color.Green();
+		buffer[i * PixelFormatRGBA + 2] = global_color.Blue();
+		buffer[i * PixelFormatRGBA + 3] = 255;
+	}
 
-	for (int x = 0; x < w; ++x) {
-		for (int y = 0; y < h; ++y) {
-			int mx = (map_x + x);
-			int my = (map_y + y);
-			int index = (y * w + x);
-			int color_index = index * PixelFormatRGBA;
+	// Which lights may reach each field of the view
+	starts.assign(static_cast<size_t>(w * h), 0);
+	for (const auto& [key, start] : field_start) {
+		const int fx = static_cast<int>(static_cast<uint32_t>(key >> 32)) - map_x;
+		const int fy = static_cast<int>(static_cast<uint32_t>(key & 0xFFFFFFFF)) - map_y;
+		if (fx >= 0 && fy >= 0 && fx < w && fy < h) {
+			starts[fy * w + fx] = start;
+		}
+	}
 
-			buffer[color_index] = global_color.Red();
-			buffer[color_index + 1] = global_color.Green();
-			buffer[color_index + 2] = global_color.Blue();
-			buffer[color_index + 3] = 140; // global_color.Alpha();
-
-			for (auto& light : lights) {
-				float intensity = calculateIntensity(mx, my, light);
-				if (intensity == 0.f) {
+	// Only the fields within reach of each light (instead of every light for every field)
+	for (uint32_t i = 0; i < lights.size(); ++i) {
+		const Light& light = lights[i];
+		const wxColor light_color = colorFromEightBit(light.color);
+		const int radius = light.intensity;
+		const int x0 = std::max(light.field_x - radius, map_x);
+		const int x1 = std::min(light.field_x + radius, end_x - 1);
+		const int y0 = std::max(light.field_y - radius, map_y);
+		const int y1 = std::min(light.field_y + radius, end_y - 1);
+		for (int fy = y0; fy <= y1; ++fy) {
+			for (int fx = x0; fx <= x1; ++fx) {
+				const int index = (fy - map_y) * w + (fx - map_x);
+				if (i < starts[index]) {
 					continue;
 				}
-				wxColor light_color = colorFromEightBit(light.color);
-				uint8_t red = static_cast<uint8_t>(light_color.Red() * intensity);
-				uint8_t green = static_cast<uint8_t>(light_color.Green() * intensity);
-				uint8_t blue = static_cast<uint8_t>(light_color.Blue() * intensity);
-				buffer[color_index] = std::max(buffer[color_index], red);
-				buffer[color_index + 1] = std::max(buffer[color_index + 1], green);
-				buffer[color_index + 2] = std::max(buffer[color_index + 2], blue);
+				const int dx = fx - light.field_x;
+				const int dy = fy - light.field_y;
+				const float distance = std::sqrt(static_cast<float>(dx * dx + dy * dy));
+				float intensity = (light.intensity - distance) * 0.2f;
+				if (intensity < 0.01f) {
+					continue;
+				}
+				intensity = std::min(intensity, 1.f);
+				uint8_t* pixel = &buffer[index * PixelFormatRGBA];
+				pixel[0] = std::max(pixel[0], static_cast<uint8_t>(light_color.Red() * intensity));
+				pixel[1] = std::max(pixel[1], static_cast<uint8_t>(light_color.Green() * intensity));
+				pixel[2] = std::max(pixel[2], static_cast<uint8_t>(light_color.Blue() * intensity));
 			}
 		}
 	}
@@ -78,8 +102,10 @@ void LightDrawer::draw(int map_x, int map_y, int end_x, int end_y, int scroll_x,
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, buffer.data());
 
+	// Multiply the map by the light (OTClientV8's CompositionMode_Multiply)
 	if (!fog) {
 		glBlendFunc(GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA);
 	}
@@ -111,44 +137,50 @@ void LightDrawer::draw(int map_x, int map_y, int end_x, int end_y, int scroll_x,
 	}
 }
 
-void LightDrawer::setGlobalLightColor(uint8_t color) {
-	global_color = colorFromEightBit(color);
+void LightDrawer::setAmbientLight(uint8_t color, uint8_t level) {
+	const wxColor base = colorFromEightBit(color);
+	const float factor = level / 255.f;
+	global_color = wxColor(static_cast<uint8_t>(base.Red() * factor), static_cast<uint8_t>(base.Green() * factor), static_cast<uint8_t>(base.Blue() * factor));
 }
 
-void LightDrawer::addLight(int map_x, int map_y, int map_z, const SpriteLight& light) {
-	if (map_z <= GROUND_LAYER) {
-		map_x -= (GROUND_LAYER - map_z);
-		map_y -= (GROUND_LAYER - map_z);
-	}
+void LightDrawer::beginFloor() noexcept {
+	floor_start = static_cast<uint32_t>(lights.size());
+}
 
-	if (map_x <= 0 || map_x >= MAP_MAX_WIDTH || map_y <= 0 || map_y >= MAP_MAX_HEIGHT) {
+void LightDrawer::blockField(int field_x, int field_y) {
+	field_start[fieldKey(field_x, field_y)] = floor_start;
+}
+
+void LightDrawer::addLight(int field_x, int field_y, const SpriteLight& light) {
+	const uint8_t intensity = std::min(light.intensity, static_cast<uint8_t>(MaxLightIntensity));
+	if (intensity == 0) {
 		return;
 	}
 
-	uint8_t intensity = std::min(light.intensity, static_cast<uint8_t>(MaxLightIntensity));
-
 	if (!lights.empty()) {
 		Light& previous = lights.back();
-		if (previous.map_x == map_x && previous.map_y == map_y && previous.color == light.color) {
+		if (previous.field_x == field_x && previous.field_y == field_y && previous.color == light.color) {
 			previous.intensity = std::max(previous.intensity, intensity);
 			return;
 		}
 	}
 
-	lights.push_back(Light { static_cast<uint16_t>(map_x), static_cast<uint16_t>(map_y), light.color, intensity });
+	lights.push_back(Light { field_x, field_y, light.color, intensity });
 }
 
 void LightDrawer::clear() noexcept {
 	lights.clear();
+	field_start.clear();
+	floor_start = 0;
 }
 
 void LightDrawer::createGLTexture() {
 	glGenTextures(1, &texture);
-	ASSERT(texture == 0);
 }
 
 void LightDrawer::unloadGLTexture() {
 	if (texture != 0) {
 		glDeleteTextures(1, &texture);
+		texture = 0;
 	}
 }

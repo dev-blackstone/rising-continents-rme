@@ -23,6 +23,8 @@
 #include <deque>
 
 #include "client_version.h"
+#include "sprite_batch.h"
+#include <memory>
 
 enum SpriteSize {
 	SPRITE_SIZE_16x16,
@@ -81,8 +83,9 @@ public:
 	~GameSprite();
 
 	int getIndex(int width, int height, int layer, int pattern_x, int pattern_y, int pattern_z, int frame) const;
-	GLuint getHardwareID(int _x, int _y, int _layer, int _subtype, int _pattern_x, int _pattern_y, int _pattern_z, int _frame);
-	GLuint getHardwareID(int _x, int _y, int _dir, int _addon, int _pattern_z, const Outfit& _outfit, int _frame); // CreatureDatabase
+	// Where the sprite part sits in the sprite atlas (loaded on first use); nullptr if it has no pixels
+	const SpriteAtlas::Slot* getAtlasSlot(int _x, int _y, int _layer, int _subtype, int _pattern_x, int _pattern_y, int _pattern_z, int _frame);
+	const SpriteAtlas::Slot* getAtlasSlot(int _x, int _y, int _dir, int _addon, int _pattern_z, const Outfit& _outfit, int _frame); // CreatureDatabase
 	virtual void DrawTo(wxDC* dc, SpriteSize sz, int start_x, int start_y, int width = -1, int height = -1);
 
 	virtual void unloadDC();
@@ -115,11 +118,15 @@ protected:
 
 		bool isGLLoaded;
 		int lastaccess;
+		SpriteAtlas::Slot slot;
+
+		// Seconds clock for lastaccess, updated once per frame (time() per sprite is too slow)
+		static int clock;
 
 		void visit();
 		virtual void clean(int time);
 
-		virtual GLuint getHardwareID() = 0;
+		virtual const SpriteAtlas::Slot* getAtlasSlot() = 0;
 		virtual uint8_t* getRGBData() = 0;
 		virtual uint8_t* getRGBAData() = 0;
 
@@ -142,7 +149,7 @@ protected:
 
 		virtual void clean(int time);
 
-		virtual GLuint getHardwareID();
+		virtual const SpriteAtlas::Slot* getAtlasSlot();
 		virtual uint8_t* getRGBData();
 		virtual uint8_t* getRGBAData();
 
@@ -156,11 +163,10 @@ protected:
 		TemplateImage(GameSprite* parent, int v, const Outfit& outfit);
 		virtual ~TemplateImage();
 
-		virtual GLuint getHardwareID();
+		virtual const SpriteAtlas::Slot* getAtlasSlot();
 		virtual uint8_t* getRGBData();
 		virtual uint8_t* getRGBAData();
 
-		GLuint gl_tid;
 		GameSprite* parent;
 		int sprite_index;
 		uint8_t lookHead;
@@ -281,8 +287,8 @@ public:
 	uint16_t getItemSpriteMaxID() const;
 	uint16_t getCreatureSpriteMaxID() const;
 
-	// Get an unused texture id (this is acquired by simply increasing a value starting from 0x10000000)
-	GLuint getFreeTextureID();
+	// Big textures that hold all loaded sprites (see sprite_batch.h)
+	SpriteAtlas atlas;
 
 	// This is part of the binary
 	bool loadEditorSprites();
@@ -314,6 +320,8 @@ private:
 	// This is used if memcaching is NOT on
 	std::string spritefile;
 	bool loadSpriteDump(uint8_t*& target, uint16_t& size, int sprite_id);
+	// Kept open while sprites are read on demand (opening the file per sprite is slow)
+	std::unique_ptr<FileReadHandle> sprite_reader;
 
 	typedef std::map<int, Sprite*> SpriteMap;
 	SpriteMap sprite_space;

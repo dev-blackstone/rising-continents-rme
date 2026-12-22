@@ -214,10 +214,6 @@ bool GraphicManager::isUnloaded() const {
 	return unloaded;
 }
 
-GLuint GraphicManager::getFreeTextureID() {
-	static GLuint id_counter = 0x10000000;
-	return id_counter++; // This should (hopefully) never run out
-}
 
 void GraphicManager::clear() {
 	SpriteMap new_sprite_space;
@@ -236,6 +232,8 @@ void GraphicManager::clear() {
 	sprite_space.swap(new_sprite_space);
 	image_space.clear();
 	cleanup_list.clear();
+	sprite_reader.reset();
+	atlas.clear();
 
 	item_count = 0;
 	creature_count = 0;
@@ -864,8 +862,12 @@ bool GraphicManager::loadSpriteDump(uint8_t*& target, uint16_t& size, int sprite
 		return true;
 	}
 
-	FileReadHandle fh(spritefile);
+	if (!sprite_reader || !sprite_reader->isOk()) {
+		sprite_reader = std::make_unique<FileReadHandle>(spritefile);
+	}
+	FileReadHandle& fh = *sprite_reader;
 	if (!fh.isOk()) {
+		sprite_reader.reset();
 		return false;
 	}
 	unloaded = false;
@@ -903,9 +905,13 @@ void GraphicManager::addSpriteToCleanup(GameSprite* spr) {
 }
 
 void GraphicManager::garbageCollection() {
+	const int t = static_cast<int>(time(nullptr));
+	GameSprite::Image::clock = t;
 	if (g_settings.getInteger(Config::TEXTURE_MANAGEMENT)) {
-		int t = time(nullptr);
-		if (loaded_textures > g_settings.getInteger(Config::TEXTURE_CLEAN_THRESHOLD) && t - lastclean > g_settings.getInteger(Config::TEXTURE_CLEAN_PULSE)) {
+		// Sprites share a few atlas pages now, so keeping many loaded is cheap; dropping them
+		// early only means reading them from disk again when the view comes back.
+		const int threshold = std::max(g_settings.getInteger(Config::TEXTURE_CLEAN_THRESHOLD), 32768);
+		if (loaded_textures > threshold && t - lastclean > g_settings.getInteger(Config::TEXTURE_CLEAN_PULSE)) {
 			ImageMap::iterator iit = image_space.begin();
 			while (iit != image_space.end()) {
 				iit->second->clean(t);
@@ -1006,7 +1012,7 @@ int GameSprite::getIndex(int width, int height, int layer, int pattern_x, int pa
 	return ((((((frame % this->frames) * this->pattern_z + pattern_z) * this->pattern_y + pattern_y) * this->pattern_x + pattern_x) * this->layers + layer) * this->height + height) * this->width + width;
 }
 
-GLuint GameSprite::getHardwareID(int _x, int _y, int _layer, int _count, int _pattern_x, int _pattern_y, int _pattern_z, int _frame) {
+const SpriteAtlas::Slot* GameSprite::getAtlasSlot(int _x, int _y, int _layer, int _count, int _pattern_x, int _pattern_y, int _pattern_z, int _frame) {
 	uint32_t v;
 	if (_count >= 0 && height <= 1 && width <= 1) {
 		v = _count;
@@ -1020,7 +1026,7 @@ GLuint GameSprite::getHardwareID(int _x, int _y, int _layer, int _count, int _pa
 			v %= numsprites;
 		}
 	}
-	return spriteList[v]->getHardwareID();
+	return spriteList[v]->getAtlasSlot();
 }
 
 GameSprite::TemplateImage* GameSprite::getTemplateImage(int sprite_index, const Outfit& outfit) {
@@ -1044,7 +1050,7 @@ GameSprite::TemplateImage* GameSprite::getTemplateImage(int sprite_index, const 
 	return img;
 }
 
-GLuint GameSprite::getHardwareID(int _x, int _y, int _dir, int _addon, int _pattern_z, const Outfit& _outfit, int _frame) {
+const SpriteAtlas::Slot* GameSprite::getAtlasSlot(int _x, int _y, int _dir, int _addon, int _pattern_z, const Outfit& _outfit, int _frame) {
 	uint32_t v = getIndex(_x, _y, 0, _dir, _addon, _pattern_z, _frame);
 	if (v >= numsprites) {
 		if (numsprites == 1) {
@@ -1055,9 +1061,9 @@ GLuint GameSprite::getHardwareID(int _x, int _y, int _dir, int _addon, int _patt
 	}
 	if (layers > 1) { // Template
 		TemplateImage* img = getTemplateImage(v, _outfit);
-		return img->getHardwareID();
+		return img->getAtlasSlot();
 	}
-	return spriteList[v]->getHardwareID();
+	return spriteList[v]->getAtlasSlot();
 }
 
 wxMemoryDC* GameSprite::getDC(SpriteSize size) {
@@ -1129,7 +1135,9 @@ GameSprite::Image::~Image() {
 	unloadGLTexture(0);
 }
 
-void GameSprite::Image::createGLTexture(GLuint whatid) {
+int GameSprite::Image::clock = static_cast<int>(time(nullptr));
+
+void GameSprite::Image::createGLTexture(GLuint) {
 	ASSERT(!isGLLoaded);
 
 	uint8_t* rgba = getRGBAData();
@@ -1137,28 +1145,24 @@ void GameSprite::Image::createGLTexture(GLuint whatid) {
 		return;
 	}
 
-	isGLLoaded = true;
-	g_gui.gfx.loaded_textures += 1;
-
-	glBindTexture(GL_TEXTURE_2D, whatid);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); // Nearest-neighbor
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST); // Nearest-neighbor
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F); // GL_CLAMP_TO_EDGE
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F); // GL_CLAMP_TO_EDGE
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SPRITE_PIXELS, SPRITE_PIXELS, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-
+	if (g_gui.gfx.atlas.store(rgba, slot)) {
+		isGLLoaded = true;
+		g_gui.gfx.loaded_textures += 1;
+	}
 	delete[] rgba;
-#undef SPRITE_SIZE
 }
 
-void GameSprite::Image::unloadGLTexture(GLuint whatid) {
+void GameSprite::Image::unloadGLTexture(GLuint) {
+	if (!isGLLoaded) {
+		return;
+	}
 	isGLLoaded = false;
 	g_gui.gfx.loaded_textures -= 1;
-	glDeleteTextures(1, &whatid);
+	g_gui.gfx.atlas.release(slot);
 }
 
 void GameSprite::Image::visit() {
-	lastaccess = time(nullptr);
+	lastaccess = clock;
 }
 
 void GameSprite::Image::clean(int time) {
@@ -1291,12 +1295,12 @@ uint8_t* GameSprite::NormalImage::getRGBAData() {
 	return data;
 }
 
-GLuint GameSprite::NormalImage::getHardwareID() {
+const SpriteAtlas::Slot* GameSprite::NormalImage::getAtlasSlot() {
 	if (!isGLLoaded) {
 		createGLTexture(id);
 	}
 	visit();
-	return id;
+	return isGLLoaded ? &slot : nullptr;
 }
 
 void GameSprite::NormalImage::createGLTexture(GLuint ignored) {
@@ -1308,7 +1312,6 @@ void GameSprite::NormalImage::unloadGLTexture(GLuint ignored) {
 }
 
 GameSprite::TemplateImage::TemplateImage(GameSprite* parent, int v, const Outfit& outfit) :
-	gl_tid(0),
 	parent(parent),
 	sprite_index(v),
 	lookHead(outfit.lookHead),
@@ -1434,26 +1437,23 @@ uint8_t* GameSprite::TemplateImage::getRGBAData() {
 	return rgbadata;
 }
 
-GLuint GameSprite::TemplateImage::getHardwareID() {
+const SpriteAtlas::Slot* GameSprite::TemplateImage::getAtlasSlot() {
 	if (!isGLLoaded) {
-		if (gl_tid == 0) {
-			gl_tid = g_gui.gfx.getFreeTextureID();
-		}
-		createGLTexture(gl_tid);
+		createGLTexture();
 		if (!isGLLoaded) {
-			return 0;
+			return nullptr;
 		}
 	}
 	visit();
-	return gl_tid;
+	return &slot;
 }
 
-void GameSprite::TemplateImage::createGLTexture(GLuint unused) {
-	Image::createGLTexture(gl_tid);
+void GameSprite::TemplateImage::createGLTexture(GLuint) {
+	Image::createGLTexture(0);
 }
 
-void GameSprite::TemplateImage::unloadGLTexture(GLuint unused) {
-	Image::unloadGLTexture(gl_tid);
+void GameSprite::TemplateImage::unloadGLTexture(GLuint) {
+	Image::unloadGLTexture(0);
 }
 
 // ============================================================================
