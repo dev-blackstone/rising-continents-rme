@@ -282,10 +282,13 @@
 			<data format="10.57" dat="0x38DE" spr="0x5525213D"/>
 		</client>
 
-		<client name="10.98" otb="10.98" visible="true" data_directory="1098">
+		<client name="10.98" otb="10.98" visible="true" data_directory="rc"> <!-- Rising Continents: our files from rising-continents-assets; set back to "1098" for the stock data -->
 			<otbm version="3"/>
 			<extensions from="8.20 - 8.31" to="10.98"/>
 			<data format="10.57" dat="0x42A3" spr="0x57BBD603"/>
+			<data format="10.57" dat="0x52430002" spr="0x52430002"/>
+			<data format="10.57" dat="0x52430003" spr="0x52430003"/>
+			<data format="10.57" dat="0x52430004" spr="0x52430004"/>
 		</client>
 
 		<client name="10.100" otb="10.100" visible="true" data_directory="10100">
