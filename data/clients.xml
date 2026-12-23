@@ -289,6 +289,7 @@
 			<data format="10.57" dat="0x52430002" spr="0x52430002"/>
 			<data format="10.57" dat="0x52430003" spr="0x52430003"/>
 			<data format="10.57" dat="0x52430004" spr="0x52430004"/>
+			<data format="10.57" dat="0x52430005" spr="0x52430005"/>
 		</client>
 
 		<client name="10.100" otb="10.100" visible="true" data_directory="10100">
