@@ -124,6 +124,7 @@ MainMenuBar::MainMenuBar(MainFrame* frame) :
 	MAKE_ACTION(MAP_STATISTICS, wxITEM_NORMAL, OnMapStatistics);
 
 	MAKE_ACTION(VIEW_TOOLBARS_BRUSHES, wxITEM_CHECK, OnToolbars);
+	MAKE_ACTION(VIEW_TOOLBARS_LIGHT, wxITEM_CHECK, OnToolbars);
 	MAKE_ACTION(VIEW_TOOLBARS_POSITION, wxITEM_CHECK, OnToolbars);
 	MAKE_ACTION(VIEW_TOOLBARS_SIZES, wxITEM_CHECK, OnToolbars);
 	MAKE_ACTION(VIEW_TOOLBARS_STANDARD, wxITEM_CHECK, OnToolbars);
@@ -464,6 +465,7 @@ void MainMenuBar::LoadValues() {
 	using namespace MenuBar;
 
 	CheckItem(VIEW_TOOLBARS_BRUSHES, g_settings.getBoolean(Config::SHOW_TOOLBAR_BRUSHES));
+	CheckItem(VIEW_TOOLBARS_LIGHT, g_settings.getBoolean(Config::SHOW_TOOLBAR_LIGHT));
 	CheckItem(VIEW_TOOLBARS_POSITION, g_settings.getBoolean(Config::SHOW_TOOLBAR_POSITION));
 	CheckItem(VIEW_TOOLBARS_SIZES, g_settings.getBoolean(Config::SHOW_TOOLBAR_SIZES));
 	CheckItem(VIEW_TOOLBARS_STANDARD, g_settings.getBoolean(Config::SHOW_TOOLBAR_STANDARD));
@@ -1819,6 +1821,10 @@ void MainMenuBar::OnToolbars(wxCommandEvent& event) {
 			g_gui.ShowToolbar(TOOLBAR_BRUSHES, event.IsChecked());
 			g_settings.setInteger(Config::SHOW_TOOLBAR_BRUSHES, event.IsChecked());
 			break;
+		case VIEW_TOOLBARS_LIGHT:
+			g_gui.ShowToolbar(TOOLBAR_LIGHT, event.IsChecked());
+			g_settings.setInteger(Config::SHOW_TOOLBAR_LIGHT, event.IsChecked());
+			break;
 		case VIEW_TOOLBARS_POSITION:
 			g_gui.ShowToolbar(TOOLBAR_POSITION, event.IsChecked());
 			g_settings.setInteger(Config::SHOW_TOOLBAR_POSITION, event.IsChecked());
@@ -1914,6 +1920,9 @@ void MainMenuBar::OnChangeViewSettings(wxCommandEvent& event) {
 
 	g_settings.setInteger(Config::EXPERIMENTAL_FOG, IsItemChecked(MenuBar::EXPERIMENTAL_FOG));
 
+	if (MainToolBar* toolbar = frame->GetAuiToolBar()) {
+		toolbar->UpdateLight();
+	}
 	g_gui.RefreshView();
 }
 

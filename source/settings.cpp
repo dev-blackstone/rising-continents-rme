@@ -341,10 +341,12 @@ void Settings::IO(IOMode mode) {
 	Int(SHOW_TOOLBAR_BRUSHES, 0);
 	Int(SHOW_TOOLBAR_POSITION, 0);
 	Int(SHOW_TOOLBAR_SIZES, 0);
+	Int(SHOW_TOOLBAR_LIGHT, 1);
 	String(TOOLBAR_STANDARD_LAYOUT, "");
 	String(TOOLBAR_BRUSHES_LAYOUT, "");
 	String(TOOLBAR_POSITION_LAYOUT, "");
 	String(TOOLBAR_SIZES_LAYOUT, "");
+	String(TOOLBAR_LIGHT_LAYOUT, "");
 
 	// experimental
 	section("experimental");
@@ -352,6 +354,8 @@ void Settings::IO(IOMode mode) {
 	// Ambient light level 0-255 like the server's world light (40 = night, 250 = day)
 	Int(LIGHT_AMBIENT_ABOVE, 40);
 	Int(LIGHT_AMBIENT_BELOW, 25);
+	// Slider in the Light toolbar, like the client's ambient light option: at least this bright (percent)
+	Int(LIGHT_AMBIENT_MINIMUM, 0);
 
 	section("");
 	Int(GOTO_WEBSITE_ON_BOOT, 0);

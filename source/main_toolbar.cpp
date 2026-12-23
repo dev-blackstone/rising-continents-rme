@@ -30,6 +30,7 @@ const wxString MainToolBar::STANDARD_BAR_NAME = "standard_toolbar";
 const wxString MainToolBar::BRUSHES_BAR_NAME = "brushes_toolbar";
 const wxString MainToolBar::POSITION_BAR_NAME = "position_toolbar";
 const wxString MainToolBar::SIZES_BAR_NAME = "sizes_toolbar";
+const wxString MainToolBar::LIGHT_BAR_NAME = "light_toolbar";
 
 #define loadPNGFile(name) _wxGetBitmapFromMemory(name, sizeof(name))
 inline wxBitmap* _wxGetBitmapFromMemory(const unsigned char* data, int length) {
@@ -151,10 +152,25 @@ MainToolBar::MainToolBar(wxWindow* parent, wxAuiManager* manager) {
 	sizes_toolbar->ToggleTool(TOOLBAR_SIZES_RECTANGULAR, true);
 	sizes_toolbar->ToggleTool(TOOLBAR_SIZES_1, true);
 
+	light_toolbar = newd wxAuiToolBar(parent, TOOLBAR_LIGHT, wxDefaultPosition, wxDefaultSize, wxAUI_TB_DEFAULT_STYLE);
+	light_toolbar->SetToolBitmapSize(icon_size);
+	lights_checkbox = newd wxCheckBox(light_toolbar, TOOLBAR_LIGHT_SHOW, "Show lights");
+	lights_checkbox->SetToolTip("Draw light like in the game (Shift+L)");
+	ambient_slider = newd wxSlider(light_toolbar, TOOLBAR_LIGHT_AMBIENT, 0, 0, 100, wxDefaultPosition, FROM_DIP(parent, wxSize(140, 22)));
+	ambient_slider->SetToolTip("Ambient light: how bright the map is at least, on every floor.\n0% keeps the night light set in the Preferences.");
+	ambient_label = newd wxStaticText(light_toolbar, wxID_ANY, "100%");
+	ambient_label->SetMinSize(ambient_label->GetBestSize());
+	light_toolbar->AddControl(lights_checkbox);
+	light_toolbar->AddControl(ambient_slider);
+	light_toolbar->AddControl(ambient_label);
+	light_toolbar->Realize();
+	UpdateLight();
+
 	manager->AddPane(standard_toolbar, wxAuiPaneInfo().Name(STANDARD_BAR_NAME).ToolbarPane().Top().Row(1).Position(1).Floatable(false));
 	manager->AddPane(brushes_toolbar, wxAuiPaneInfo().Name(BRUSHES_BAR_NAME).ToolbarPane().Top().Row(1).Position(2).Floatable(false));
 	manager->AddPane(position_toolbar, wxAuiPaneInfo().Name(POSITION_BAR_NAME).ToolbarPane().Top().Row(1).Position(4).Floatable(false));
 	manager->AddPane(sizes_toolbar, wxAuiPaneInfo().Name(SIZES_BAR_NAME).ToolbarPane().Top().Row(1).Position(3).Floatable(false));
+	manager->AddPane(light_toolbar, wxAuiPaneInfo().Name(LIGHT_BAR_NAME).ToolbarPane().Top().Row(1).Position(5).Floatable(false));
 
 	standard_toolbar->Bind(wxEVT_COMMAND_MENU_SELECTED, &MainToolBar::OnStandardButtonClick, this);
 	brushes_toolbar->Bind(wxEVT_COMMAND_MENU_SELECTED, &MainToolBar::OnBrushesButtonClick, this);
@@ -166,6 +182,9 @@ MainToolBar::MainToolBar(wxWindow* parent, wxAuiManager* manager) {
 	z_control->Bind(wxEVT_KEY_UP, &MainToolBar::OnPositionKeyUp, this);
 	go_button->Bind(wxEVT_BUTTON, &MainToolBar::OnPositionButtonClick, this);
 	sizes_toolbar->Bind(wxEVT_COMMAND_MENU_SELECTED, &MainToolBar::OnSizesButtonClick, this);
+	lights_checkbox->Bind(wxEVT_CHECKBOX, &MainToolBar::OnShowLightsClick, this);
+	ambient_slider->Bind(wxEVT_SLIDER, &MainToolBar::OnAmbientLightChange, this);
+	ambient_slider->Bind(wxEVT_SCROLL_THUMBRELEASE, &MainToolBar::OnAmbientLightRelease, this);
 
 	HideAll();
 }
@@ -181,6 +200,9 @@ MainToolBar::~MainToolBar() {
 	z_control->Unbind(wxEVT_KEY_UP, &MainToolBar::OnPositionKeyUp, this);
 	go_button->Unbind(wxEVT_BUTTON, &MainToolBar::OnPositionButtonClick, this);
 	sizes_toolbar->Unbind(wxEVT_COMMAND_MENU_SELECTED, &MainToolBar::OnSizesButtonClick, this);
+	lights_checkbox->Unbind(wxEVT_CHECKBOX, &MainToolBar::OnShowLightsClick, this);
+	ambient_slider->Unbind(wxEVT_SLIDER, &MainToolBar::OnAmbientLightChange, this);
+	ambient_slider->Unbind(wxEVT_SCROLL_THUMBRELEASE, &MainToolBar::OnAmbientLightRelease, this);
 }
 
 void MainToolBar::UpdateButtons() {
@@ -313,6 +335,15 @@ void MainToolBar::UpdateBrushSize(BrushShape shape, int size) {
 	g_gui.GetAuiManager()->Update();
 }
 
+void MainToolBar::UpdateLight() {
+	const bool show = g_settings.getBoolean(Config::SHOW_LIGHTS);
+	const int ambient = g_settings.getInteger(Config::LIGHT_AMBIENT_MINIMUM);
+	lights_checkbox->SetValue(show);
+	ambient_slider->SetValue(ambient);
+	ambient_slider->Enable(show);
+	ambient_label->SetLabel(wxString::Format("%d%%", ambient));
+}
+
 void MainToolBar::Show(ToolBarID id, bool show) {
 	wxAuiManager* manager = g_gui.GetAuiManager();
 	if (manager) {
@@ -388,6 +419,26 @@ void MainToolBar::LoadPerspective() {
 		GetPane(TOOLBAR_SIZES).Hide();
 	}
 
+	if (g_settings.getBoolean(Config::SHOW_TOOLBAR_LIGHT)) {
+		std::string info = g_settings.getString(Config::TOOLBAR_LIGHT_LAYOUT);
+		if (!info.empty()) {
+			manager->LoadPaneInfo(wxString(info), GetPane(TOOLBAR_LIGHT));
+		} else {
+			// First use: right after the toolbars that are shown, without a gap for the hidden ones
+			int position = 0;
+			for (ToolBarID id : { TOOLBAR_STANDARD, TOOLBAR_BRUSHES, TOOLBAR_POSITION, TOOLBAR_SIZES }) {
+				const wxAuiPaneInfo& pane = GetPane(id);
+				if (pane.IsShown() && pane.dock_row == GetPane(TOOLBAR_LIGHT).dock_row) {
+					position = std::max(position, pane.dock_pos + pane.window->GetBestSize().GetWidth());
+				}
+			}
+			GetPane(TOOLBAR_LIGHT).Position(position);
+		}
+		GetPane(TOOLBAR_LIGHT).Show();
+	} else {
+		GetPane(TOOLBAR_LIGHT).Hide();
+	}
+
 	manager->Update();
 }
 
@@ -415,6 +466,11 @@ void MainToolBar::SavePerspective() {
 	if (g_settings.getBoolean(Config::SHOW_TOOLBAR_SIZES)) {
 		wxString info = manager->SavePaneInfo(GetPane(TOOLBAR_SIZES));
 		g_settings.setString(Config::TOOLBAR_SIZES_LAYOUT, info.ToStdString());
+	}
+
+	if (g_settings.getBoolean(Config::SHOW_TOOLBAR_LIGHT)) {
+		wxString info = manager->SavePaneInfo(GetPane(TOOLBAR_LIGHT));
+		g_settings.setString(Config::TOOLBAR_LIGHT_LAYOUT, info.ToStdString());
 	}
 }
 
@@ -588,6 +644,29 @@ void MainToolBar::OnSizesButtonClick(wxCommandEvent& event) {
 	}
 }
 
+void MainToolBar::OnShowLightsClick(wxCommandEvent& event) {
+	g_gui.SetShowLights(event.IsChecked());
+	FocusMap();
+}
+
+void MainToolBar::OnAmbientLightChange(wxCommandEvent& event) {
+	g_settings.setInteger(Config::LIGHT_AMBIENT_MINIMUM, event.GetInt());
+	UpdateLight();
+	g_gui.RefreshView();
+}
+
+void MainToolBar::OnAmbientLightRelease(wxScrollEvent& event) {
+	FocusMap();
+	event.Skip();
+}
+
+// Give the keyboard back, so the arrow keys move the map again and not the slider.
+void MainToolBar::FocusMap() {
+	if (MapTab* tab = g_gui.GetCurrentMapTab()) {
+		tab->GetCanvas()->SetFocus();
+	}
+}
+
 wxAuiPaneInfo& MainToolBar::GetPane(ToolBarID id) {
 	wxAuiManager* manager = g_gui.GetAuiManager();
 	if (!manager) {
@@ -603,6 +682,8 @@ wxAuiPaneInfo& MainToolBar::GetPane(ToolBarID id) {
 			return manager->GetPane(POSITION_BAR_NAME);
 		case TOOLBAR_SIZES:
 			return manager->GetPane(SIZES_BAR_NAME);
+		case TOOLBAR_LIGHT:
+			return manager->GetPane(LIGHT_BAR_NAME);
 		default:
 			return wxAuiNullPaneInfo;
 	}

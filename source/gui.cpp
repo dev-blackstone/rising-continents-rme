@@ -1367,6 +1367,14 @@ void GUI::ShowToolbar(ToolBarID id, bool show) {
 	}
 }
 
+void GUI::SetShowLights(bool show) {
+	g_settings.setInteger(Config::SHOW_LIGHTS, show);
+	// the view settings are read back from the menu, so it has to agree
+	root->menu_bar->CheckItem(MenuBar::SHOW_LIGHTS, show);
+	root->GetAuiToolBar()->UpdateLight();
+	RefreshView();
+}
+
 void GUI::SwitchMode() {
 	if (mode == DRAWING_MODE) {
 		SetSelectionMode();

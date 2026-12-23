@@ -189,6 +189,7 @@ public:
 	void UpdateTitle();
 	void UpdateMenus();
 	void ShowToolbar(ToolBarID id, bool show);
+	void SetShowLights(bool show);
 	void SetStatusText(wxString text);
 
 	long PopupDialog(wxWindow* parent, wxString title, wxString text, long style, wxString configsavename = wxEmptyString, uint32_t configsavevalue = 0);

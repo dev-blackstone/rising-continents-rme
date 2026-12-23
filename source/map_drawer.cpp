@@ -2100,7 +2100,8 @@ void MapDrawer::DrawTooltips() {
 void MapDrawer::DrawLight() {
 	// draw in-game light: white world light like the server sends (colour 215)
 	const int level = floor <= GROUND_LAYER ? g_settings.getInteger(Config::LIGHT_AMBIENT_ABOVE) : g_settings.getInteger(Config::LIGHT_AMBIENT_BELOW);
-	light_drawer->setAmbientLight(215, static_cast<uint8_t>(std::clamp(level, 0, 255)));
+	const int minimum = g_settings.getInteger(Config::LIGHT_AMBIENT_MINIMUM) * 255 / 100;
+	light_drawer->setAmbientLight(215, static_cast<uint8_t>(std::clamp(std::max(level, minimum), 0, 255)));
 	light_drawer->draw(start_x, start_y, end_x, end_y, view_scroll_x, view_scroll_y, options.experimental_fog);
 }
 
