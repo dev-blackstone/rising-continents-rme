@@ -155,6 +155,9 @@ void SpriteBatch::flush() {
 		return;
 	}
 
+	// The colour array leaves the current colour undefined. Callers set theirs before the flush, so it has to come back.
+	GLfloat color[4];
+	glGetFloatv(GL_CURRENT_COLOR, color);
 	const GLboolean had_texture = glIsEnabled(GL_TEXTURE_2D);
 	glEnable(GL_TEXTURE_2D);
 	glBindTexture(GL_TEXTURE_2D, current_texture);
@@ -170,8 +173,7 @@ void SpriteBatch::flush() {
 	glDisableClientState(GL_TEXTURE_COORD_ARRAY);
 	glDisableClientState(GL_VERTEX_ARRAY);
 
-	// The colour array leaves the current colour undefined
-	glColor4ub(255, 255, 255, 255);
+	glColor4fv(color);
 	if (!had_texture) {
 		glDisable(GL_TEXTURE_2D);
 	}
