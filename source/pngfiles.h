@@ -54,6 +54,8 @@ extern unsigned char protection_zone_png[961];
 extern unsigned char protection_zone_small_png[687];
 extern unsigned char pvp_zone_png[677];
 extern unsigned char pvp_zone_small_png[620];
+extern unsigned char instance_zone_png[544];
+extern unsigned char instance_zone_small_png[575];
 extern unsigned char rectangular_1_png[353];
 extern unsigned char rectangular_1_small_png[250];
 extern unsigned char rectangular_2_png[393];

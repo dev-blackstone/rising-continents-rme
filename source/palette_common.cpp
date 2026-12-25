@@ -401,6 +401,7 @@ EVT_TOGGLEBUTTON(PALETTE_TERRAIN_PZ_TOOL, BrushToolPanel::OnClickPZBrushButton)
 EVT_TOGGLEBUTTON(PALETTE_TERRAIN_NOPVP_TOOL, BrushToolPanel::OnClickNOPVPBrushButton)
 EVT_TOGGLEBUTTON(PALETTE_TERRAIN_NOLOGOUT_TOOL, BrushToolPanel::OnClickNoLogoutBrushButton)
 EVT_TOGGLEBUTTON(PALETTE_TERRAIN_PVPZONE_TOOL, BrushToolPanel::OnClickPVPZoneBrushButton)
+EVT_TOGGLEBUTTON(PALETTE_TERRAIN_INSTANCEZONE_TOOL, BrushToolPanel::OnClickInstanceZoneBrushButton)
 
 EVT_CHECKBOX(PALETTE_TERRAIN_LOCK_DOOR, BrushToolPanel::OnClickLockDoorCheckbox)
 END_EVENT_TABLE()
@@ -422,7 +423,8 @@ BrushToolPanel::BrushToolPanel(wxWindow* parent) :
 	pzBrushButton(nullptr),
 	nopvpBrushButton(nullptr),
 	nologBrushButton(nullptr),
-	pvpzoneBrushButton(nullptr) {
+	pvpzoneBrushButton(nullptr),
+	instanceBrushButton(nullptr) {
 	////
 }
 
@@ -435,7 +437,7 @@ void BrushToolPanel::InvalidateContents() {
 		DestroyChildren();
 		SetSizer(nullptr);
 
-		optionalBorderButton = eraserButton = normalDoorButton = lockedDoorButton = magicDoorButton = questDoorButton = hatchDoorButton = windowDoorButton = normalDoorAltButton = archwayDoorButton = pzBrushButton = nopvpBrushButton = nologBrushButton = pvpzoneBrushButton = nullptr;
+		optionalBorderButton = eraserButton = normalDoorButton = lockedDoorButton = magicDoorButton = questDoorButton = hatchDoorButton = windowDoorButton = normalDoorAltButton = archwayDoorButton = pzBrushButton = nopvpBrushButton = nologBrushButton = pvpzoneBrushButton = instanceBrushButton = nullptr;
 
 		loaded = false;
 	}
@@ -529,6 +531,11 @@ void BrushToolPanel::LoadAllContents() {
 		ASSERT(g_gui.archway_door_brush);
 		sub_sizer->Add(archwayDoorButton = newd BrushButton(this, g_gui.archway_door_brush, RENDER_SIZE_32x32, PALETTE_TERRAIN_ARCHWAY_DOOR));
 		archwayDoorButton->SetToolTip("Archway Tool");
+
+		// the first row has no room left
+		ASSERT(g_gui.instance_brush);
+		sub_sizer->Add(instanceBrushButton = newd BrushButton(this, g_gui.instance_brush, RENDER_SIZE_32x32, PALETTE_TERRAIN_INSTANCEZONE_TOOL));
+		instanceBrushButton->SetToolTip("Instance Zone Tool: a dungeon every group has for itself");
 	} else {
 		// Create the tool page with 16x16 icons
 		// Create tool window #1
@@ -593,9 +600,12 @@ void BrushToolPanel::LoadAllContents() {
 		ASSERT(g_gui.pvp_brush);
 		sub_sizer->Add(pvpzoneBrushButton = newd BrushButton(this, g_gui.pvp_brush, RENDER_SIZE_16x16, PALETTE_TERRAIN_PVPZONE_TOOL));
 		pvpzoneBrushButton->SetToolTip("PVP Zone Tool");
+		ASSERT(g_gui.instance_brush);
+		sub_sizer->Add(instanceBrushButton = newd BrushButton(this, g_gui.instance_brush, RENDER_SIZE_16x16, PALETTE_TERRAIN_INSTANCEZONE_TOOL));
+		instanceBrushButton->SetToolTip("Instance Zone Tool: a dungeon every group has for itself");
 	}
 
-	sub_sizer->AddSpacer(large_icons ? 42 : 24);
+	sub_sizer->AddSpacer(large_icons ? 14 : 24);
 
 	wxSizer* checkbox_sub_sizer = newd wxBoxSizer(wxVERTICAL);
 	checkbox_sub_sizer->AddSpacer(large_icons ? 12 : 3);
@@ -639,6 +649,7 @@ void BrushToolPanel::DeselectAll() {
 		nopvpBrushButton->SetValue(false);
 		nologBrushButton->SetValue(false);
 		pvpzoneBrushButton->SetValue(false);
+		instanceBrushButton->SetValue(false);
 	}
 }
 
@@ -685,6 +696,9 @@ Brush* BrushToolPanel::GetSelectedBrush() const {
 	if (pvpzoneBrushButton->GetValue()) {
 		return g_gui.pvp_brush;
 	}
+	if (instanceBrushButton->GetValue()) {
+		return g_gui.instance_brush;
+	}
 	return nullptr;
 }
 
@@ -718,6 +732,8 @@ bool BrushToolPanel::SelectBrush(const Brush* whatbrush) {
 		button = nologBrushButton;
 	} else if (whatbrush == g_gui.pvp_brush) {
 		button = pvpzoneBrushButton;
+	} else if (whatbrush == g_gui.instance_brush) {
+		button = instanceBrushButton;
 	}
 
 	DeselectAll();
@@ -825,6 +841,13 @@ void BrushToolPanel::OnClickNoLogoutBrushButton(wxCommandEvent& event) {
 void BrushToolPanel::OnClickPVPZoneBrushButton(wxCommandEvent& event) {
 	g_gui.ActivatePalette(GetParentPalette());
 	g_gui.SelectBrush(g_gui.pvp_brush);
+}
+
+void BrushToolPanel::OnClickInstanceZoneBrushButton(wxCommandEvent& event) {
+	g_gui.ActivatePalette(GetParentPalette());
+	if (!g_gui.SelectInstanceZone()) {
+		instanceBrushButton->SetValue(g_gui.GetCurrentBrush() == g_gui.instance_brush);
+	}
 }
 
 void BrushToolPanel::OnClickLockDoorCheckbox(wxCommandEvent& event) {

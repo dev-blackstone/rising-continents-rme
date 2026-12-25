@@ -720,6 +720,12 @@ bool Editor::importMap(FileName filename, int import_x_offset, int import_y_offs
 	map.waypoints.waypoints.insert(imported_map.waypoints.begin(), imported_map.waypoints.end());
 	imported_map.waypoints.waypoints.clear();
 
+	// Dungeons with the same name become one, the others get a new number
+	std::map<uint16_t, uint16_t> instance_zone_map;
+	for (const auto& zone : imported_map.instance_zones) {
+		instance_zone_map[zone.first] = map.addInstanceZone(zone.second);
+	}
+
 	uint64_t tiles_merged = 0;
 	uint64_t tiles_to_import = imported_map.tilecount;
 	for (MapIterator mit = imported_map.begin(); mit != imported_map.end(); ++mit) {
@@ -758,6 +764,10 @@ bool Editor::importMap(FileName filename, int import_x_offset, int import_y_offs
 		}
 		if (new_pos.y > newsize_y) {
 			newsize_y = new_pos.y;
+		}
+
+		if (import_tile->getMapFlags() & TILESTATE_INSTANCEZONE) {
+			import_tile->setInstanceZone(instance_zone_map[import_tile->getInstanceZone()]);
 		}
 
 		imported_map.setTile(import_tile->getPosition(), nullptr);
@@ -1049,7 +1059,7 @@ void Editor::moveSelection(Position offset) {
 		if (tmp_storage_tile->ground) {
 			tmp_storage_tile->house_id = new_src_tile->house_id;
 			new_src_tile->house_id = 0;
-			tmp_storage_tile->setMapFlags(new_src_tile->getMapFlags());
+			tmp_storage_tile->setStoredFlags(new_src_tile->getStoredFlags());
 			new_src_tile->setMapFlags(TILESTATE_NONE);
 			doborders = true;
 		}

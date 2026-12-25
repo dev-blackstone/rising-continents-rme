@@ -162,6 +162,14 @@ protected:
 
 public:
 	Waypoints waypoints;
+
+	// Named dungeons painted with the instance zone brush: number on the tiles -> name
+	std::map<uint16_t, std::string> instance_zones;
+	uint16_t current_instance_zone = 0; // what the brush paints
+
+	// Number of the dungeon with that name, a new one if there is none yet (0 = no number is free)
+	uint16_t addInstanceZone(const std::string& name);
+	std::string getInstanceZoneName(uint16_t id) const;
 };
 
 template <typename ForeachType>

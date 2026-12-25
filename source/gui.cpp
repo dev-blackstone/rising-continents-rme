@@ -1662,6 +1662,21 @@ void GUI::SelectBrushInternal(Brush* brush) {
 	}
 }
 
+bool GUI::SelectInstanceZone() {
+	if (!IsEditorOpen()) {
+		return false;
+	}
+	Editor& editor = *GetCurrentEditor();
+	InstanceZonesDialog dialog(root, editor);
+	if (dialog.ShowModal() != wxID_OK) {
+		RefreshView();
+		return false;
+	}
+	SelectBrush(instance_brush);
+	SetStatusText("Painting the instance zone '" + wxstr(editor.map.getInstanceZoneName(editor.map.current_instance_zone)) + "'. Hold Ctrl to remove it.");
+	return true;
+}
+
 void GUI::SelectPreviousBrush() {
 	if (previous_brush) {
 		SelectBrush(previous_brush);

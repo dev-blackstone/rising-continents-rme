@@ -369,6 +369,10 @@ bool GraphicManager::loadEditorSprites() {
 		loadPNGFile(pvp_zone_small_png),
 		loadPNGFile(pvp_zone_png)
 	);
+	sprite_space[EDITOR_SPRITE_INSTANCEZ_TOOL] = newd EditorSprite(
+		loadPNGFile(instance_zone_small_png),
+		loadPNGFile(instance_zone_png)
+	);
 	sprite_space[EDITOR_SPRITE_NOLOG_TOOL] = newd EditorSprite(
 		loadPNGFile(no_logout_small_png),
 		loadPNGFile(no_logout_png)

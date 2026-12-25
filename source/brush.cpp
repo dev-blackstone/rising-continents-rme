@@ -84,6 +84,7 @@ void Brushes::init() {
 	addBrush(g_gui.rook_brush = newd FlagBrush(TILESTATE_NOPVP));
 	addBrush(g_gui.nolog_brush = newd FlagBrush(TILESTATE_NOLOGOUT));
 	addBrush(g_gui.pvp_brush = newd FlagBrush(TILESTATE_PVPZONE));
+	addBrush(g_gui.instance_brush = newd FlagBrush(TILESTATE_INSTANCEZONE));
 
 	GroundBrush::init();
 	WallBrush::init();
@@ -272,6 +273,8 @@ std::string FlagBrush::getName() const {
 			return "No logout zone brush (0x08)";
 		case TILESTATE_PVPZONE:
 			return "PVP Zone brush (0x10)";
+		case TILESTATE_INSTANCEZONE:
+			return "Instance zone brush (0x40)";
 	}
 	return "Unknown flag brush";
 }
@@ -286,6 +289,8 @@ int FlagBrush::getLookID() const {
 			return EDITOR_SPRITE_NOLOG_TOOL;
 		case TILESTATE_PVPZONE:
 			return EDITOR_SPRITE_PVPZ_TOOL;
+		case TILESTATE_INSTANCEZONE:
+			return EDITOR_SPRITE_INSTANCEZ_TOOL;
 	}
 	return 0;
 }
@@ -296,13 +301,25 @@ bool FlagBrush::canDraw(BaseMap* map, const Position& position) const {
 }
 
 void FlagBrush::undraw(BaseMap* map, Tile* tile) {
+	if (flag == TILESTATE_INSTANCEZONE) {
+		tile->setInstanceZone(0);
+		return;
+	}
 	tile->unsetMapFlags(flag);
 }
 
 void FlagBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
-	if (tile->hasGround()) {
-		tile->setMapFlags(flag);
+	if (!tile->hasGround()) {
+		return;
 	}
+	if (flag == TILESTATE_INSTANCEZONE) {
+		// without a chosen dungeon nothing is painted
+		if (const uint16_t zone = g_gui.IsEditorOpen() ? g_gui.GetCurrentMap().current_instance_zone : 0) {
+			tile->setInstanceZone(zone);
+		}
+		return;
+	}
+	tile->setMapFlags(flag);
 }
 
 //=============================================================================

@@ -69,6 +69,7 @@ Tile::~Tile() {
 Tile* Tile::deepCopy(BaseMap& map) {
 	Tile* copy = map.allocator.allocateTile(location);
 	copy->flags = flags;
+	copy->instance_zone = instance_zone;
 	copy->house_id = house_id;
 	if (spawn) {
 		copy->spawn = spawn->deepCopy();
@@ -140,6 +141,9 @@ int Tile::size() const {
 void Tile::merge(Tile* other) {
 	if (other->isPZ()) {
 		setPZ(true);
+	}
+	if (other->getInstanceZone() != 0) {
+		setInstanceZone(other->getInstanceZone());
 	}
 	if (other->house_id) {
 		house_id = other->house_id;

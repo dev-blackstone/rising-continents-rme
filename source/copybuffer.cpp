@@ -72,7 +72,7 @@ void CopyBuffer::copy(Editor& editor, int floor) {
 
 		if (tile->ground && tile->ground->isSelected()) {
 			copied_tile->house_id = tile->house_id;
-			copied_tile->setMapFlags(tile->getMapFlags());
+			copied_tile->setStoredFlags(tile->getStoredFlags());
 		}
 
 		ItemVector tile_selection = tile->getSelectedItems();
@@ -133,7 +133,7 @@ void CopyBuffer::cut(Editor& editor, int floor) {
 		if (tile->ground && tile->ground->isSelected()) {
 			copied_tile->house_id = newtile->house_id;
 			newtile->house_id = 0;
-			copied_tile->setMapFlags(tile->getMapFlags());
+			copied_tile->setStoredFlags(tile->getStoredFlags());
 			newtile->setMapFlags(TILESTATE_NONE);
 		}
 

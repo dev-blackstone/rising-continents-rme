@@ -1641,3 +1641,162 @@ void GotoPositionDialog::OnClickOK(wxCommandEvent&) {
 	g_gui.SetScreenCenterPosition(posctrl->GetPosition());
 	EndModal(1);
 }
+
+// ============================================================================
+// Instance zones dialog
+
+InstanceZonesDialog::InstanceZonesDialog(wxWindow* parent, Editor& editor) :
+	wxDialog(parent, wxID_ANY, "Instance zones"),
+	editor(editor) {
+	for (MapIterator it = editor.map.begin(); it != editor.map.end(); ++it) {
+		const Tile* tile = (*it)->get();
+		if (tile && tile->getInstanceZone() != 0) {
+			auto& zone = painted[tile->getInstanceZone()];
+			if (zone.first++ == 0) {
+				zone.second = tile->getPosition();
+			}
+		}
+	}
+
+	wxSizer* sizer = newd wxBoxSizer(wxVERTICAL);
+	sizer->Add(newd wxStaticText(this, wxID_ANY, "Which dungeon do you want to paint?\nIt may have several floors. The server finds it by its name."), 0, wxALL, 10);
+
+	listbox = newd wxListBox(this, wxID_ANY, wxDefaultPosition, wxSize(340, 180));
+	sizer->Add(listbox, 1, wxEXPAND | wxLEFT | wxRIGHT, 10);
+
+	wxSizer* buttons = newd wxBoxSizer(wxHORIZONTAL);
+	wxButton* add_button = newd wxButton(this, wxID_ANY, "New...");
+	buttons->Add(add_button, 1);
+	buttons->Add(rename_button = newd wxButton(this, wxID_ANY, "Rename..."), 1, wxLEFT, 5);
+	buttons->Add(remove_button = newd wxButton(this, wxID_ANY, "Remove"), 1, wxLEFT, 5);
+	buttons->Add(goto_button = newd wxButton(this, wxID_ANY, "Go To"), 1, wxLEFT, 5);
+	sizer->Add(buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 10);
+
+	buttons = newd wxBoxSizer(wxHORIZONTAL);
+	buttons->Add(paint_button = newd wxButton(this, wxID_OK, "Paint"), wxSizerFlags(1).Center());
+	buttons->Add(newd wxButton(this, wxID_CANCEL, "Cancel"), wxSizerFlags(1).Center().Border(wxLEFT, 5));
+	paint_button->SetDefault();
+	sizer->Add(buttons, 0, wxCENTER | wxALL, 10);
+
+	add_button->Bind(wxEVT_BUTTON, &InstanceZonesDialog::OnAdd, this);
+	rename_button->Bind(wxEVT_BUTTON, &InstanceZonesDialog::OnRename, this);
+	remove_button->Bind(wxEVT_BUTTON, &InstanceZonesDialog::OnRemove, this);
+	goto_button->Bind(wxEVT_BUTTON, &InstanceZonesDialog::OnGoTo, this);
+	paint_button->Bind(wxEVT_BUTTON, &InstanceZonesDialog::OnPaint, this);
+	listbox->Bind(wxEVT_LISTBOX_DCLICK, &InstanceZonesDialog::OnPaint, this);
+
+	SetSizerAndFit(sizer);
+	Refill(editor.map.current_instance_zone);
+	Centre(wxBOTH);
+}
+
+uint16_t InstanceZonesDialog::GetSelection() const {
+	const int selection = listbox->GetSelection();
+	return selection == wxNOT_FOUND ? 0 : ids[selection];
+}
+
+void InstanceZonesDialog::Refill(uint16_t selected) {
+	ids.clear();
+	listbox->Clear();
+	for (const auto& zone : editor.map.instance_zones) {
+		const auto it = painted.find(zone.first);
+		const uint32_t tiles = it != painted.end() ? it->second.first : 0;
+		listbox->Append(wxstr(zone.second) + (tiles == 0 ? wxString("  (not painted yet)") : wxString::Format("  (%u tiles)", tiles)));
+		ids.push_back(zone.first);
+		if (zone.first == selected) {
+			listbox->SetSelection(ids.size() - 1);
+		}
+	}
+	if (listbox->GetSelection() == wxNOT_FOUND && !ids.empty()) {
+		listbox->SetSelection(0);
+	}
+	rename_button->Enable(!ids.empty());
+	remove_button->Enable(!ids.empty());
+	goto_button->Enable(!ids.empty());
+	paint_button->Enable(!ids.empty());
+}
+
+bool InstanceZonesDialog::AskName(const wxString& title, std::string& name) {
+	wxString text = wxGetTextFromUser("Name of the dungeon, as players will see it:", title, wxstr(name), this);
+	text.Trim(true).Trim(false);
+	if (text.empty()) {
+		return false;
+	}
+	const std::string entered = nstr(text);
+	if (entered.size() > 60) {
+		wxMessageBox("The name may have up to 60 letters.", title, wxOK | wxICON_ERROR, this);
+		return false;
+	}
+	for (const auto& zone : editor.map.instance_zones) {
+		if (zone.second == entered) {
+			if (entered != name) {
+				wxMessageBox("There is already a dungeon with this name.", title, wxOK | wxICON_ERROR, this);
+			}
+			return false;
+		}
+	}
+	name = entered;
+	return true;
+}
+
+void InstanceZonesDialog::OnAdd(wxCommandEvent&) {
+	std::string name;
+	if (AskName("New dungeon", name)) {
+		const uint16_t id = editor.map.addInstanceZone(name);
+		editor.map.doChange();
+		Refill(id);
+	}
+}
+
+void InstanceZonesDialog::OnRename(wxCommandEvent&) {
+	const uint16_t id = GetSelection();
+	std::string name = editor.map.getInstanceZoneName(id);
+	if (id != 0 && AskName("Rename dungeon", name)) {
+		editor.map.instance_zones[id] = name;
+		editor.map.doChange();
+		Refill(id);
+	}
+}
+
+void InstanceZonesDialog::OnRemove(wxCommandEvent&) {
+	const uint16_t id = GetSelection();
+	if (id == 0) {
+		return;
+	}
+	const auto it = painted.find(id);
+	if (it != painted.end()) {
+		if (wxMessageBox(wxString::Format("Remove '%s' and its zone from %u tiles? The tiles themselves stay. This cannot be undone.", wxstr(editor.map.getInstanceZoneName(id)), it->second.first),
+						 "Remove dungeon", wxYES_NO | wxICON_QUESTION, this)
+			!= wxYES) {
+			return;
+		}
+		editor.selection.clear();
+		editor.actionQueue->clear(); // older versions of the tiles still have the zone
+		for (MapIterator tile = editor.map.begin(); tile != editor.map.end(); ++tile) {
+			if ((*tile)->get() && (*tile)->get()->getInstanceZone() == id) {
+				(*tile)->get()->setInstanceZone(0);
+			}
+		}
+		painted.erase(it);
+	}
+	editor.map.instance_zones.erase(id);
+	if (editor.map.current_instance_zone == id) {
+		editor.map.current_instance_zone = 0;
+	}
+	editor.map.doChange();
+	Refill(0);
+}
+
+void InstanceZonesDialog::OnGoTo(wxCommandEvent&) {
+	const auto it = painted.find(GetSelection());
+	if (it != painted.end()) {
+		g_gui.SetScreenCenterPosition(it->second.second);
+	}
+}
+
+void InstanceZonesDialog::OnPaint(wxCommandEvent&) {
+	if (const uint16_t id = GetSelection()) {
+		editor.map.current_instance_zone = id;
+		EndModal(wxID_OK);
+	}
+}

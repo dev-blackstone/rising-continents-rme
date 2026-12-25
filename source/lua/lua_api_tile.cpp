@@ -372,12 +372,13 @@ namespace LuaAPI {
 			"isNoPvp", sol::property([](Tile* tile) { return tile && (tile->getMapFlags() & TILESTATE_NOPVP); }),
 			"isNoLogout", sol::property([](Tile* tile) { return tile && (tile->getMapFlags() & TILESTATE_NOLOGOUT); }),
 			"isPvpZone", sol::property([](Tile* tile) { return tile && (tile->getMapFlags() & TILESTATE_PVPZONE); }),
+			"isInstanceZone", sol::property([](Tile* tile) { return tile && (tile->getMapFlags() & TILESTATE_INSTANCEZONE); }),
 
 			// Map flags
 			"mapFlags", sol::property([](Tile* tile) -> uint16_t { return tile ? tile->getMapFlags() : 0; }, [](Tile* tile, uint16_t flags) {
 					if (tile) {
 						markTileForUndo(tile);
-						tile->setMapFlags(flags);
+						tile->setMapFlags(flags & ~TILESTATE_INSTANCEZONE); // needs a dungeon
 						tile->modify();
 					} }),
 

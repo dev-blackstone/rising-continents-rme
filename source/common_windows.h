@@ -357,4 +357,30 @@ protected:
 	DECLARE_EVENT_TABLE();
 };
 
+// The dungeons of the map: the instance zone brush paints the chosen one
+class InstanceZonesDialog : public wxDialog {
+public:
+	InstanceZonesDialog(wxWindow* parent, Editor& editor);
+
+protected:
+	uint16_t GetSelection() const;
+	void Refill(uint16_t selected);
+	bool AskName(const wxString& title, std::string& name);
+	void OnAdd(wxCommandEvent&);
+	void OnRename(wxCommandEvent&);
+	void OnRemove(wxCommandEvent&);
+	void OnGoTo(wxCommandEvent&);
+	void OnPaint(wxCommandEvent&);
+
+	Editor& editor;
+	std::vector<uint16_t> ids;
+	std::map<uint16_t, std::pair<uint32_t, Position>> painted; // number -> tiles, first one
+
+	wxListBox* listbox;
+	wxButton* rename_button;
+	wxButton* remove_button;
+	wxButton* goto_button;
+	wxButton* paint_button;
+};
+
 #endif

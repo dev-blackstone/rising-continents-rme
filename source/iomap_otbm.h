@@ -148,6 +148,8 @@ protected:
 
 	virtual bool saveMap(Map& map, NodeFileWriteHandle& handle);
 	bool saveSpawns(Map& map, const FileName& dir);
+	bool loadInstanceZones(Map& map, const FileName& map_file);
+	bool saveInstanceZones(Map& map, const FileName& map_file);
 	bool saveSpawns(Map& map, pugi::xml_document& doc);
 	bool saveHouses(Map& map, const FileName& dir);
 	bool saveHouses(Map& map, pugi::xml_document& doc);

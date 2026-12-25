@@ -251,6 +251,8 @@ public:
 	bool SelectBrush(const Brush* brush, PaletteType pt = TILESET_UNKNOWN);
 	// Selects the brush selected before the current brush
 	void SelectPreviousBrush();
+	// Asks which dungeon the instance zone brush paints; false when nothing was chosen
+	bool SelectInstanceZone();
 	// Only selects the brush, doesn't update the palette
 	void SelectBrushInternal(Brush* brush);
 	// Get different brush parameters
@@ -430,6 +432,7 @@ public:
 	FlagBrush* rook_brush;
 	FlagBrush* nolog_brush;
 	FlagBrush* pvp_brush;
+	FlagBrush* instance_brush;
 
 protected:
 	//=========================================================================

@@ -31,6 +31,7 @@ enum {
 	TILESTATE_NOLOGOUT = 0x0008,
 	TILESTATE_PVPZONE = 0x0010,
 	TILESTATE_REFRESH = 0x0020,
+	TILESTATE_INSTANCEZONE = 0x0040, // Rising Continents: part of a dungeon that every group has for itself
 	// Internal
 	TILESTATE_SELECTED = 0x0001,
 	TILESTATE_UNIQUE = 0x0002,
@@ -240,6 +241,30 @@ public: // Functions
 	void unsetMapFlags(uint16_t _flags);
 	uint16_t getMapFlags() const;
 
+	// The dungeon this tile belongs to (Map::instance_zones), 0 outside of instance zones.
+	// Every tile has it by itself, so dungeons next to or above each other stay apart.
+	uint16_t getInstanceZone() const {
+		return testFlags(mapflags, TILESTATE_INSTANCEZONE) ? instance_zone : 0;
+	}
+	void setInstanceZone(uint16_t id) {
+		instance_zone = id;
+		if (id != 0) {
+			mapflags |= TILESTATE_INSTANCEZONE;
+		} else {
+			mapflags &= ~TILESTATE_INSTANCEZONE;
+		}
+	}
+	// Map flags as they are stored: the instance zone sits in the upper half
+	uint32_t getStoredFlags() const {
+		return getMapFlags() | static_cast<uint32_t>(getInstanceZone()) << 16;
+	}
+	void setStoredFlags(uint32_t stored) {
+		setMapFlags(static_cast<uint16_t>(stored));
+		if (testFlags(mapflags, TILESTATE_INSTANCEZONE)) {
+			instance_zone = static_cast<uint16_t>(stored >> 16);
+		}
+	}
+
 	// Statflags (You really ought not to touch this)
 	void setStatFlags(uint16_t _flags);
 	void unsetStatFlags(uint16_t _flags);
@@ -256,6 +281,7 @@ protected:
 
 private:
 	uint8_t minimapColor;
+	uint16_t instance_zone = 0;
 
 	Tile(const Tile& tile); // No copy
 	Tile& operator=(const Tile& i); // Can't copy

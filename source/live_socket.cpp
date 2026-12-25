@@ -249,9 +249,9 @@ void LiveSocket::sendTile(MemoryNodeFileWriteHandle& writer, Tile* tile, const P
 		writer.addU32(tile->getHouseID());
 	}
 
-	if (tile->getMapFlags()) {
+	if (tile->getStoredFlags()) {
 		writer.addByte(OTBM_ATTR_TILE_FLAGS);
-		writer.addU32(tile->getMapFlags());
+		writer.addU32(tile->getStoredFlags());
 	}
 
 	Item* ground = tile->ground;
@@ -328,7 +328,7 @@ Tile* LiveSocket::readTile(BinaryNode* node, Editor& editor, const Position* pos
 				if (!node->getU32(flags)) {
 					// warning("Invalid tile flags of tile on %d:%d:%d", pos.x, pos.y, pos.z);
 				}
-				tile->setMapFlags(flags);
+				tile->setStoredFlags(flags);
 				break;
 			}
 			case OTBM_ATTR_ITEM: {

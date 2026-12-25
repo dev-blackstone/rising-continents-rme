@@ -388,6 +388,26 @@ void Map::setHouseFilename(const std::string& new_housefile) {
 	unnamed = false;
 }
 
+uint16_t Map::addInstanceZone(const std::string& name) {
+	for (const auto& zone : instance_zones) {
+		if (zone.second == name) {
+			return zone.first;
+		}
+	}
+	for (uint32_t id = 1; id <= 0xFFFF; ++id) {
+		if (instance_zones.find(id) == instance_zones.end()) {
+			instance_zones[id] = name;
+			return id;
+		}
+	}
+	return 0;
+}
+
+std::string Map::getInstanceZoneName(uint16_t id) const {
+	const auto it = instance_zones.find(id);
+	return it != instance_zones.end() ? it->second : "";
+}
+
 void Map::setSpawnFilename(const std::string& new_spawnfile) {
 	spawnfile = new_spawnfile;
 	unnamed = false;

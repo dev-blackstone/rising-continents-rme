@@ -741,6 +741,7 @@ bool IOMapOTBM::loadMap(Map& map, const FileName& filename) {
 		// warning("Failed to load waypoints.");
 		map.waypointfile = nstr(filename.GetName()) + "-waypoint.xml";
 	}
+	loadInstanceZones(map, filename);
 	return true;
 }
 
@@ -918,7 +919,7 @@ bool IOMapOTBM::loadMap(Map& map, NodeFileReadHandle& f) {
 								if (!tileNode->getU32(flags)) {
 									warning("Invalid tile flags of tile on %d:%d:%d", pos.x, pos.y, pos.z);
 								}
-								tile->setMapFlags(flags);
+								tile->setStoredFlags(flags);
 								break;
 							}
 							case OTBM_ATTR_ITEM: {
@@ -1442,6 +1443,10 @@ bool IOMapOTBM::saveMap(Map& map, const FileName& identifier) {
 	g_gui.SetLoadDone(99, "Saving houses...");
 	saveHouses(map, identifier);
 
+	if (!saveInstanceZones(map, identifier)) {
+		warning("Failed to save the names of the instance zones.");
+	}
+
 	// to do
 	// g_gui.SetLoadDone(99, "Saving waypoints...");
 	// saveWaypoints(map, identifier);
@@ -1544,7 +1549,7 @@ bool IOMapOTBM::saveMap(Map& map, NodeFileWriteHandle& f) {
 
 				if (save_tile->getMapFlags()) {
 					f.addByte(OTBM_ATTR_TILE_FLAGS);
-					f.addU32(save_tile->getMapFlags());
+					f.addU32(save_tile->getStoredFlags());
 				}
 
 				if (save_tile->ground) {
@@ -1629,6 +1634,51 @@ bool IOMapOTBM::saveMap(Map& map, NodeFileWriteHandle& f) {
 		g_gui.PopupDialog(g_gui.root, "Warning", "Waypoints were saved, but they are not supported in OTBM 2!\nIf your map fails to load, consider removing all waypoints and saving again.\n\nThis warning can be disabled in file->preferences.", wxOK);
 	}
 	return true;
+}
+
+// <map>-instances.xml: the names of the instance zones, the server reads them as well
+static wxString getInstanceZoneFile(const FileName& map_file) {
+	return map_file.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME) + map_file.GetName() + "-instances.xml";
+}
+
+bool IOMapOTBM::loadInstanceZones(Map& map, const FileName& map_file) {
+	map.instance_zones.clear();
+	const wxString path = getInstanceZoneFile(map_file);
+	if (!wxFileName::FileExists(path)) {
+		return true; // a map without dungeons
+	}
+
+	pugi::xml_document doc;
+	if (!doc.load_file(path.wc_str())) {
+		warning("Failed to load the names of the instance zones.");
+		return false;
+	}
+	for (pugi::xml_node node = doc.child("instances").first_child(); node; node = node.next_sibling()) {
+		const uint16_t id = node.attribute("id").as_uint();
+		const std::string name = node.attribute("name").as_string();
+		if (id != 0 && !name.empty()) {
+			map.instance_zones[id] = name;
+		}
+	}
+	return true;
+}
+
+bool IOMapOTBM::saveInstanceZones(Map& map, const FileName& map_file) {
+	const wxString path = getInstanceZoneFile(map_file);
+	if (map.instance_zones.empty() && !wxFileName::FileExists(path)) {
+		return true;
+	}
+
+	pugi::xml_document doc;
+	pugi::xml_node declaration = doc.prepend_child(pugi::node_declaration);
+	declaration.append_attribute("version") = "1.0";
+	pugi::xml_node root = doc.append_child("instances");
+	for (const auto& zone : map.instance_zones) {
+		pugi::xml_node node = root.append_child("instance");
+		node.append_attribute("id") = zone.first;
+		node.append_attribute("name") = zone.second.c_str();
+	}
+	return doc.save_file(path.wc_str(), "\t", pugi::format_default, pugi::encoding_utf8);
 }
 
 bool IOMapOTBM::saveSpawns(Map& map, const FileName& dir) {

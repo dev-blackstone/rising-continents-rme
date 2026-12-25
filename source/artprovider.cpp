@@ -30,6 +30,7 @@
 #include "../icons/position_go.xpm"
 #include "../icons/protected_zone.xpm"
 #include "../icons/pvp_zone.xpm"
+#include "../icons/instance_zone.xpm"
 #include "../icons/rectangular_1.xpm"
 #include "../icons/rectangular_2.xpm"
 #include "../icons/rectangular_3.xpm"
@@ -70,6 +71,8 @@ wxBitmap ArtProvider::CreateBitmap(const wxArtID& id, const wxArtClient& client,
 			return wxBitmap(position_go_xpm);
 		} else if (id == ART_PVP_BRUSH) {
 			return wxBitmap(pvp_zone_xpm);
+		} else if (id == ART_INSTANCE_BRUSH) {
+			return wxBitmap(instance_zone_xpm);
 		} else if (id == ART_PZ_BRUSH) {
 			return wxBitmap(protected_zone_xpm);
 		} else if (id == ART_RECTANGULAR) {

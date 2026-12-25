@@ -641,6 +641,14 @@ void MapDrawer::DrawMap() {
 								r = r / 3 * 2;
 								b = r / 3 * 2;
 							}
+							if (options.show_special_tiles && tile->getMapFlags() & TILESTATE_INSTANCEZONE) {
+								// neighbouring dungeons differ: blue, cyan, violet
+								switch (tile->getInstanceZone() % 3) {
+									case 0: r /= 3; g /= 2; break;
+									case 1: r /= 3; break;
+									case 2: r = r / 3 * 2; g /= 3; break;
+								}
+							}
 							if (options.show_special_tiles && tile->getMapFlags() & TILESTATE_NOLOGOUT) {
 								b /= 2;
 							}
@@ -1791,6 +1799,15 @@ void MapDrawer::DrawTile(TileLocation* location) {
 		if (showspecial && tile->getMapFlags() & TILESTATE_PVPZONE) {
 			g = r / 4;
 			b = b / 3 * 2;
+		}
+
+		if (showspecial && tile->getMapFlags() & TILESTATE_INSTANCEZONE) {
+			// neighbouring dungeons differ: blue, cyan, violet
+			switch (tile->getInstanceZone() % 3) {
+				case 0: r /= 3; g /= 2; break;
+				case 1: r /= 3; break;
+				case 2: r = r / 3 * 2; g /= 3; break;
+			}
 		}
 
 		if (showspecial && tile->getMapFlags() & TILESTATE_NOLOGOUT) {
